@@ -16,8 +16,8 @@ EXPECTED = (
     {f"Figure{i}" for i in (1, 2, 3, 4, 6)}
     | {"Figure5a", "Figure5b", "Figure5c", "Figure5d"}
     | {f"Table{i}" for i in range(1, 5)}
-    | {f"SuppTable{i}" for i in range(1, 19)}
-    | {"SuppFigureS1", "SuppFigureS2", "SuppFigureS3", "SuppFigureS4"}
+    | {f"SuppTable{i}" for i in range(1, 20)}
+    | {"SuppFigureS1", "SuppFigureS2", "SuppFigureS3", "SuppFigureS4", "SuppFigureS5"}
 )
 
 
@@ -38,16 +38,16 @@ def check_decision_table(root, objects):
     )
     rows = list(csv.DictReader(run.stdout.splitlines()))
     expected = [
-        ("Combined Franzosa", "record", "roc_auc", (0.0993, 0.0476, 0.1491), "GAT"),
-        ("Combined Franzosa", "record", "brier", (-0.0279, -0.0381, -0.0173), "GAT"),
-        ("PRISM discovery", "record", "roc_auc", (0.1030, 0.0487, 0.1590), "GAT"),
-        ("PRISM discovery", "record", "brier", (-0.0275, -0.0382, -0.0165), "GAT"),
+        ("Combined Franzosa", "record", "roc_auc", (0.0993, 0.0476, 0.1491), "GATv2"),
+        ("Combined Franzosa", "record", "brier", (-0.0279, -0.0381, -0.0173), "GATv2"),
+        ("PRISM discovery", "record", "roc_auc", (0.1030, 0.0487, 0.1590), "GATv2"),
+        ("PRISM discovery", "record", "brier", (-0.0275, -0.0382, -0.0165), "GATv2"),
         ("Netherlands validation", "record", "roc_auc", (0.0702, -0.0289, 0.1736), "unresolved"),
-        ("Netherlands validation", "record", "brier", (-0.0287, -0.0511, -0.0058), "GAT"),
+        ("Netherlands validation", "record", "brier", (-0.0287, -0.0511, -0.0058), "GATv2"),
         ("HMP2", "record", "roc_auc", (-0.0835, -0.1501, -0.0182), "RF"),
         ("HMP2", "record", "brier", (-0.0061, -0.0320, 0.0174), "unresolved"),
-        ("HMP2", "participant", "roc_auc", (-0.0915, -0.1644, -0.0182), "RF"),
-        ("HMP2", "participant", "brier", (0.0086, -0.0119, 0.0272), "unresolved"),
+        ("HMP2", "participant", "roc_auc", (-0.0915, -0.1672, -0.0175), "RF"),
+        ("HMP2", "participant", "brier", (0.0086, -0.0121, 0.0271), "unresolved"),
     ]
     require(len(rows) == len(expected), "Missing or extra Table 4 comparisons")
     for row, (target, unit, metric, triple, choice) in zip(rows, expected):
@@ -168,7 +168,7 @@ def check_brier_and_sensitivity(absolute, primary, sensitivity):
         " and candidate == 'no_prior_gat' and reference == 'random_forest'"
     )
     brier = reverse.query("metric == 'brier'").set_index("analysis_level", verify_integrity=True)
-    reported = {"visit": (-0.0061, -0.0059, -0.0320, 0.0174), "participant": (0.0086, 0.0085, -0.0119, 0.0272)}
+    reported = {"visit": (-0.0061, -0.0059, -0.0320, 0.0174), "participant": (0.0086, 0.0088, -0.0121, 0.0271)}
     require(set(brier.index) == set(reported), "SuppTable11 Brier analysis levels mismatch")
     for key, expected in reported.items():
         s11 = absolute[(absolute.target == "HMP2") & (absolute.scoring_unit == ("record" if key == "visit" else key))]
@@ -255,9 +255,8 @@ def main():
     require(len(pred_df) == 92300 and set(pred_df["model"]) == {"no_prior_gat", "elastic_net", "random_forest", "capacity_matched_no_message_passing", "xgboost"}, "Invalid Level-1 prediction release dimensions")
 
     # Supplementary Table 8
-    s8 = next(r for r in rows if r["display_id"] == "SuppTable8")
-    require(s8["source_object"] == "results/comparisons/prism_direct_transfer_paired.csv", "Table S8 source mismatch")
-    direct = pd.read_csv(root / s8["source_object"])
+    require("results/comparisons/prism_direct_transfer_paired.csv" in objects["SuppTable8"] and "results/comparisons/b2_prism_direct_minibatch_paired_ci.csv" in objects["SuppTable8"], "Table S8 source mismatch")
+    direct = pd.read_csv(root / "results/comparisons/prism_direct_transfer_paired.csv")
     require(set(direct.direction) == {"PRISM_discovery_to_validation", "PRISM_validation_to_discovery"}, "wrong direct-transfer directions")
     require(set(direct.reference) == {"elastic_net", "random_forest", "no_message_mlp"}, "wrong reference models")
     require(len(direct) == 6 and (direct.n_bootstrap == 5000).all() and (direct.n_source_splits == 10).all(), "incorrect transfer dimensions")
@@ -323,12 +322,18 @@ def main():
     selector_source = "results/source_data/supplementary_figure1_selector.csv"
     sensitivity_source = "results/source_data/hmp2_collection_sensitivity.csv"
     require(objects["SuppFigureS1"] == [selector_source], "SuppFigureS1 must reference the 40-variable selector experiment")
-    require(objects["SuppTable6"] == [sensitivity_source], "SuppTable6 must reference the collection sensitivity analysis")
+    require(sensitivity_source in objects["SuppTable6"], "SuppTable6 must reference the collection sensitivity analysis")
     check_selector_controls(pd.read_csv(root / selector_source))
     check_brier_and_sensitivity(pd.read_csv(root / s12_sources[0]), primary, pd.read_csv(root / sensitivity_source))
     subprocess.run([sys.executable, str(root / "scripts/figure5_model_comparison.py"), "--root", str(root), "--check"], check=True)
 
-    print(f"PASS: {len(rows)} display entries verified (Tables 1-4, Figures 1-6, SuppTables 1-18, SuppFigures S1-S4 + Level-1 prediction release).")
+    # Verify 16-decimal-place canonical bootstrap alignment across primary/XGBoost and Brier decomposition
+    brier_dec = pd.read_csv(root / "results/comparisons/brier_decomposition_all_models.csv")
+    rf_b = brier_dec[(brier_dec["candidate"] == "GATv2") & (brier_dec["reference"] == "Random forest")].iloc[0]
+    rf_p = primary[(primary["direction"] == "PRISM_to_HMP2") & (primary["analysis_level"] == "participant") & (primary["reference"] == "random_forest") & (primary["metric"] == "brier")].iloc[0]
+    require(abs(float(rf_b["stage_C_ci_low"]) - float(rf_p["ci_low"])) < 1e-14 and abs(float(rf_b["stage_C_ci_high"]) - float(rf_p["ci_high"])) < 1e-14, "Stage C CI stream mismatch")
+
+    print(f"PASS: {len(rows)} display entries verified (Tables 1-4, Figures 1-6, SuppTables 1-19, SuppFigures S1-S5 + Route B + Level-1 prediction release).")
 
 
 if __name__ == "__main__":

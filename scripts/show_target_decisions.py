@@ -43,7 +43,7 @@ def assemble(root):
                 raise ValueError(f"{key}: interval and exclusion flag disagree")
             choice = "unresolved"
             if excludes_zero:
-                choice = "GAT" if (lo > 0) == (metric == "roc_auc") else "RF"
+                choice = "GATv2" if (lo > 0) == (metric == "roc_auc") else "RF"
             rows.append(dict(
                 target=target, scoring_unit="record" if level == "visit" else "participant",
                 scored_units=units, participants=people, metric=metric,

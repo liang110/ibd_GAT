@@ -15,7 +15,11 @@ SCHEMAS = {
     "topology_intervention_paired.csv": (48, {"direction", "target_stratum", "scoring_unit", "reference", "metric", "n_draws", "mean", "ci_low", "ci_high"}),
     "topology_taxon_aligned_summary.csv": (2, {"direction", "topology", "n_pairs", "taxon_mean", "local_mean"}),
     "xgboost_metrics_by_scoring_unit.csv": (12, {"direction", "target_stratum", "scoring_unit", "model", "bootstrap_unit", "n_splits", "n_scored", "roc_auc_mean", "roc_auc_sd", "average_precision_mean", "average_precision_sd", "brier_mean", "brier_sd"}),
-    "xgboost_paired_common_draw.csv": (18, {"direction", "target_stratum", "analysis_level", "candidate", "reference", "metric", "split_mean_point_delta", "common_draw_bootstrap_mean", "ci_low", "ci_high", "n_source_splits", "n_bootstrap", "n_target_samples", "n_target_participants"}),
+    "xgboost_paired_common_draw.csv": (24, {"direction", "target_stratum", "analysis_level", "candidate", "reference", "metric", "split_mean_point_delta", "common_draw_bootstrap_mean", "ci_low", "ci_high", "n_source_splits", "n_bootstrap", "n_target_samples", "n_target_participants"}),
+    "b1_minibatch_topology_paired_ci.csv": (45, {"direction", "stratum", "analysis_level", "candidate", "reference", "metric", "point_delta", "ci_low", "ci_high", "split_sd_delta"}),
+    "b2_prism_direct_minibatch_paired_ci.csv": (30, {"direction", "candidate", "reference", "metric", "point_delta", "ci_low", "ci_high"}),
+    "b3_fairness_brier_decomposition.csv": (11, {"candidate", "reference", "stage_A", "stage_C", "shift_AC_total", "shift_AC_ci_low", "shift_AC_ci_high"}),
+    "b4_nonboston_hmp2_forward_paired_ci.csv": (45, {"direction", "stratum", "candidate", "reference", "metric", "point_delta", "ci_low", "ci_high"}),
 }
 
 
@@ -64,7 +68,7 @@ def validate_comparisons(directory):
         require(r["bootstrap_unit"] == "participant" and int(r["n_scored"]) == expected_n and r["n_splits"] == "10", "S7 units or denominator")
         for field, value in zip(("roc_auc_mean", "average_precision_mean", "brier_mean"), vals): near(r[field], value, f"S7 {direction}/{unit} {field}")
     xp = data["xgboost_paired_common_draw.csv"]
-    for direction, unit, expected in (("HMP2_to_PRISM", "visit", (0.157589, 0.157263, 0.083774, 0.231026)), ("PRISM_to_HMP2", "visit", (-0.089063, -0.088636, -0.161680, -0.016870)), ("PRISM_to_HMP2", "participant", (-0.108738, -0.109168, -0.188918, -0.027451))):
+    for direction, unit, expected in (("HMP2_to_PRISM", "visit", (0.157589, 0.157263, 0.083774, 0.231026)), ("PRISM_to_HMP2", "visit", (-0.089063, -0.089446, -0.161289, -0.014930)), ("PRISM_to_HMP2", "participant", (-0.108738, -0.109036, -0.192845, -0.024324))):
         r = one(xp, direction=direction, target_stratum="pooled", analysis_level=unit, reference="xgboost", candidate="no_prior_gat", metric="roc_auc")
         require(r["n_bootstrap"] == "5000" and r["n_source_splits"] == "10", "XGBoost draws/splits")
         for field, value in zip(("split_mean_point_delta", "common_draw_bootstrap_mean", "ci_low", "ci_high"), expected): near(r[field], value, f"XGBoost {direction}/{unit} {field}")
