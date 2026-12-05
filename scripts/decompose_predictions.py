@@ -28,25 +28,76 @@ def _load_rows(
     predictions_path: Path,
     target_manifest_path: Path | None,
     direction: str | None,
-) -> list[dict[str, str]]:
+    candidate: str,
+    reference: str,
+) -> tuple[list[dict[str, str]], list[str] | None]:
     rows = _read_csv(predictions_path)
     if direction is not None:
         rows = [r for r in rows if r.get("direction") == direction]
+    else:
+        pred_dirs = {str(r.get("direction", "")).strip() for r in rows if str(r.get("direction", "")).strip()}
+        if len(pred_dirs) > 1:
+            raise ValueError(
+                f"Multiple directions found in predictions ({sorted(pred_dirs)}); "
+                "pass --direction to evaluate a single target panel."
+            )
     if target_manifest_path is None:
-        return rows
+        return rows, None
+
     manifest_rows = _read_csv(target_manifest_path)
     if direction is not None:
         manifest_rows = [r for r in manifest_rows if r.get("direction") == direction]
-    lookup = {(r.get("direction", ""), r["sample_id"]): r for r in manifest_rows}
+    else:
+        man_dirs = {str(r.get("direction", "")).strip() for r in manifest_rows if str(r.get("direction", "")).strip()}
+        if len(man_dirs) > 1:
+            raise ValueError(
+                f"Multiple directions found in target manifest ({sorted(man_dirs)}); "
+                "pass --direction to select a single target panel."
+            )
+    if not manifest_rows:
+        raise ValueError("Target manifest contains no rows for the requested direction.")
+
+    lookup: dict[tuple[str, str], dict[str, str]] = {}
+    participant_outcomes: dict[str, int] = {}
+    expected_samples: list[str] = []
+    for r in manifest_rows:
+        d_val = str(r.get("direction", "")).strip()
+        sid = str(r["sample_id"]).strip()
+        pid = str(r["participant_id"]).strip()
+        outcome = int(r["outcome"])
+        if not sid or not pid or outcome not in (0, 1):
+            raise ValueError(f"Invalid manifest entry for sample={sid}.")
+        key = (d_val, sid)
+        if key in lookup:
+            raise ValueError(f"Duplicate sample_id in target manifest: {key}.")
+        if participant_outcomes.setdefault(pid, outcome) != outcome:
+            raise ValueError(f"Inconsistent manifest outcome for participant {pid}.")
+        lookup[key] = r
+        expected_samples.append(sid)
+
+    models = {candidate, reference}
     merged: list[dict[str, str]] = []
     for row in rows:
-        key = (row.get("direction", ""), row["sample_id"])
+        if str(row.get("model", "")) not in models:
+            continue
+        key = (str(row.get("direction", "")).strip(), str(row["sample_id"]).strip())
         if key not in lookup:
             raise ValueError(f"Sample {key} missing from target manifest.")
+        man = lookup[key]
+        if str(row.get("participant_id", "")).strip() != str(man["participant_id"]).strip():
+            raise ValueError(
+                f"Participant mismatch for sample {key[1]}: "
+                f"prediction={row.get('participant_id')} vs manifest={man['participant_id']}."
+            )
+        if int(row["outcome"]) != int(man["outcome"]):
+            raise ValueError(
+                f"Outcome mismatch for sample {key[1]}: "
+                f"prediction={row['outcome']} vs manifest={man['outcome']}."
+            )
         enriched = dict(row)
-        enriched.setdefault("origin", lookup[key].get("origin", ""))
+        enriched["origin"] = str(man.get("origin", enriched.get("origin", ""))).strip()
         merged.append(enriched)
-    return merged
+    return merged, expected_samples
 
 
 def _self_test() -> None:
@@ -101,16 +152,28 @@ def main() -> None:
     if not args.predictions:
         parser.error("--predictions is required unless --self-test is passed.")
 
-    rows = _load_rows(args.predictions, args.target_manifest, args.direction)
+    rows, expected_samples = _load_rows(
+        args.predictions, args.target_manifest, args.direction, args.candidate, args.reference
+    )
     if args.mode in ("auroc", "both"):
-        res = decompose_pooled_auroc(rows, candidate=args.candidate, reference=args.reference)
+        res = decompose_pooled_auroc(
+            rows,
+            candidate=args.candidate,
+            reference=args.reference,
+            expected_samples=expected_samples,
+        )
         print(
             f"AUROC decomposition ({args.candidate} - {args.reference}): "
             f"delta_pooled={res['delta_pooled']:+.6f}, delta_within={res['delta_within']:+.6f}, "
             f"within_contrib={res['within_contribution']:+.6f}, cross_contrib={res['cross_contribution']:+.6f}"
         )
     if args.mode in ("brier", "both"):
-        stages = decompose_longitudinal_brier(rows, candidate=args.candidate, reference=args.reference)
+        stages = decompose_longitudinal_brier(
+            rows,
+            candidate=args.candidate,
+            reference=args.reference,
+            expected_samples=expected_samples,
+        )
         print(
             f"Brier decomposition ({args.candidate} - {args.reference}): "
             f"stage_A={stages[0].delta_brier:+.6f}, stage_B={stages[1].delta_brier:+.6f} "

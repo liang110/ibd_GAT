@@ -60,12 +60,21 @@ def _resolve_col(row: Mapping[str, object], candidates: Sequence[str]) -> str:
     raise KeyError(f"None of columns {list(candidates)} found in input row.")
 
 
+def _check_single_direction(directions: set[str]) -> None:
+    if len(directions) > 1:
+        raise ValueError(
+            f"Multiple transfer directions present ({sorted(directions)}); "
+            "filter to a single direction before decomposing."
+        )
+
+
 def decompose_pooled_auroc(
     rows: Iterable[Mapping[str, object]],
     *,
     candidate: str,
     reference: str,
     origins: Sequence[str] | None = None,
+    expected_samples: Sequence[str] | None = None,
     fit_col: str | None = None,
     sample_col: str = "sample_id",
     origin_col: str | None = None,
@@ -82,6 +91,7 @@ def decompose_pooled_auroc(
     models = (candidate, reference)
     meta: dict[str, tuple[str, int]] = {}
     fits: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
+    directions: set[str] = set()
     resolved_fit = fit_col
     resolved_origin = origin_col
 
@@ -93,6 +103,8 @@ def decompose_pooled_auroc(
         model = str(row[model_col])
         if model not in models:
             continue
+        if "direction" in row and str(row["direction"]).strip():
+            directions.add(str(row["direction"]).strip())
         fit = str(row[resolved_fit])
         sid = str(row[sample_col])
         orig = str(row[resolved_origin]).strip()
@@ -109,10 +121,16 @@ def decompose_pooled_auroc(
             raise ValueError(f"Duplicate prediction for fit={fit}, sample={sid}, model={model}.")
         scores[model] = p
 
+    _check_single_direction(directions)
     if not fits:
         raise ValueError("No matching candidate/reference predictions found.")
+    expected_set = set(expected_samples) if expected_samples is not None else set(meta.keys())
+    if set(meta.keys()) != expected_set:
+        missing = sorted(expected_set - set(meta.keys()))
+        extra = sorted(set(meta.keys()) - expected_set)
+        raise ValueError(f"Prediction panel differs from target manifest: missing={missing[:5]}, extra={extra[:5]}.")
     for fit, panel in fits.items():
-        if panel.keys() != meta.keys() or any(set(s) != set(models) for s in panel.values()):
+        if set(panel.keys()) != expected_set or any(set(s) != set(models) for s in panel.values()):
             raise ValueError(f"Incomplete paired prediction panel for fit={fit}.")
 
     groups: dict[tuple[str, int], list[str]] = defaultdict(list)
@@ -188,6 +206,7 @@ def decompose_longitudinal_brier(
     *,
     candidate: str,
     reference: str,
+    expected_samples: Sequence[str] | None = None,
     fit_col: str | None = None,
     sample_col: str = "sample_id",
     participant_col: str = "participant_id",
@@ -208,6 +227,7 @@ def decompose_longitudinal_brier(
     models = (candidate, reference)
     meta: dict[str, tuple[str, int]] = {}
     fits: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
+    directions: set[str] = set()
     resolved_fit = fit_col
 
     for row in rows:
@@ -216,6 +236,8 @@ def decompose_longitudinal_brier(
         model = str(row[model_col])
         if model not in models:
             continue
+        if "direction" in row and str(row["direction"]).strip():
+            directions.add(str(row["direction"]).strip())
         fit = str(row[resolved_fit])
         sid = str(row[sample_col])
         pid = str(row[participant_col]).strip()
@@ -230,10 +252,16 @@ def decompose_longitudinal_brier(
             raise ValueError(f"Duplicate prediction for fit={fit}, sample={sid}, model={model}.")
         scores[model] = p
 
+    _check_single_direction(directions)
     if not fits:
         raise ValueError("No matching candidate/reference predictions found.")
+    expected_set = set(expected_samples) if expected_samples is not None else set(meta.keys())
+    if set(meta.keys()) != expected_set:
+        missing = sorted(expected_set - set(meta.keys()))
+        extra = sorted(set(meta.keys()) - expected_set)
+        raise ValueError(f"Prediction panel differs from target manifest: missing={missing[:5]}, extra={extra[:5]}.")
     for fit, panel in fits.items():
-        if panel.keys() != meta.keys() or any(set(s) != set(models) for s in panel.values()):
+        if set(panel.keys()) != expected_set or any(set(s) != set(models) for s in panel.values()):
             raise ValueError(f"Incomplete paired prediction panel for fit={fit}.")
 
     members: dict[str, tuple[int, list[str]]] = {}

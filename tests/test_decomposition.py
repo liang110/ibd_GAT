@@ -79,3 +79,87 @@ def test_decompose_predictions_cli_on_toy_example():
     run = subprocess.run(cmd, check=True, capture_output=True, text=True)
     assert "AUROC decomposition (procedure_a - procedure_b):" in run.stdout
     assert "Brier decomposition (procedure_a - procedure_b):" in run.stdout
+
+
+def test_decompose_cli_rejects_missing_manifest_record(tmp_path):
+    preds = (ROOT / "examples/fixed_predictions/predictions.csv").read_text(encoding="utf-8").splitlines()
+    # Drop r12 from every split and both models so both models miss a manifest record
+    filtered = [line for line in preds if ",r12," not in line]
+    p_file = tmp_path / "preds_missing.csv"
+    p_file.write_text("\n".join(filtered) + "\n", encoding="utf-8")
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts/decompose_predictions.py"),
+        "--predictions",
+        str(p_file),
+        "--target-manifest",
+        str(ROOT / "examples/fixed_predictions/targets.csv"),
+        "--candidate",
+        "procedure_a",
+        "--reference",
+        "procedure_b",
+        "--mode",
+        "both",
+    ]
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    assert run.returncode != 0
+    assert "differs from target manifest" in run.stderr
+
+
+def test_decompose_cli_rejects_manifest_label_conflict(tmp_path):
+    preds = (ROOT / "examples/fixed_predictions/predictions.csv").read_text(encoding="utf-8")
+    corrupted = preds.replace("toy_source_to_target,1,procedure_a,r01,p01,1,", "toy_source_to_target,1,procedure_a,r01,p01,0,")
+    p_file = tmp_path / "preds_bad_outcome.csv"
+    p_file.write_text(corrupted, encoding="utf-8")
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts/decompose_predictions.py"),
+        "--predictions",
+        str(p_file),
+        "--target-manifest",
+        str(ROOT / "examples/fixed_predictions/targets.csv"),
+        "--candidate",
+        "procedure_a",
+        "--reference",
+        "procedure_b",
+        "--mode",
+        "both",
+    ]
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    assert run.returncode != 0
+    assert "Outcome mismatch" in run.stderr
+
+
+def test_decompose_cli_rejects_multiple_directions_without_filter(tmp_path):
+    preds = (ROOT / "examples/fixed_predictions/predictions.csv").read_text(encoding="utf-8").splitlines()
+    second_dir = [preds[0]] + preds[1:] + [line.replace("toy_source_to_target", "other_dir") for line in preds[1:]]
+    p_file = tmp_path / "preds_multidir.csv"
+    p_file.write_text("\n".join(second_dir) + "\n", encoding="utf-8")
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts/decompose_predictions.py"),
+        "--predictions",
+        str(p_file),
+        "--candidate",
+        "procedure_a",
+        "--reference",
+        "procedure_b",
+        "--mode",
+        "brier",
+    ]
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    assert run.returncode != 0
+    assert "Multiple directions found" in run.stderr
+
+
+def test_api_rejects_multiple_directions():
+    rows = [
+        {"direction": "dir_a", "split": "1", "sample_id": "s1", "origin": "A", "participant_id": "p1", "outcome": 1, "model": "m1", "probability": 0.9},
+        {"direction": "dir_a", "split": "1", "sample_id": "s1", "origin": "A", "participant_id": "p1", "outcome": 1, "model": "m2", "probability": 0.6},
+        {"direction": "dir_b", "split": "1", "sample_id": "s2", "origin": "A", "participant_id": "p2", "outcome": 0, "model": "m1", "probability": 0.2},
+        {"direction": "dir_b", "split": "1", "sample_id": "s2", "origin": "A", "participant_id": "p2", "outcome": 0, "model": "m2", "probability": 0.4},
+    ]
+    with pytest.raises(ValueError, match="Multiple transfer directions"):
+        decompose_pooled_auroc(rows, candidate="m1", reference="m2")
+    with pytest.raises(ValueError, match="Multiple transfer directions"):
+        decompose_longitudinal_brier(rows, candidate="m1", reference="m2")

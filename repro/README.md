@@ -7,7 +7,7 @@ python repro/audits/validate_current_manuscript_index.py --root .
 python -m pytest -q
 ```
 
-The [results index](../results/display_sources.csv) identifies the data for all 28 manuscript and supplementary displays. The first command checks source-fit scores, shared target-participant intervals, the ten GAT–random forest comparisons, the AUROC and Brier decompositions, graph inputs and known-truth controls.
+The [results index](../results/display_sources.csv) maps all 28 manuscript and supplementary displays (31 indexed source entries when Figure 5 panels a–d are listed individually). The first command checks source-fit scores, shared target-participant intervals, the ten GATv2–random forest comparisons, the AUROC and Brier decompositions, graph inputs and known-truth controls.
 
 For a focused check:
 
