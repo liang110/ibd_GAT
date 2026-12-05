@@ -21,8 +21,7 @@ def _spec(tmp_path, cohort, group="Control"):
 
 @pytest.mark.parametrize(
     "cohort,group,expected",
-    [("HMP2", "Control", 0), ("HMP2", "CD", 1), ("PRISM", "UC", 1),
-     ("NielsenHB_2014", "healthy", 0), ("NielsenHB_2014", "IBD", 1)],
+    [("HMP2", "Control", 0), ("HMP2", "CD", 1), ("PRISM", "UC", 1)],
 )
 def test_explicit_label_allow_list(tmp_path, cohort, group, expected):
     manifest = build_manifest(_spec(tmp_path, cohort, group), ["s1"])

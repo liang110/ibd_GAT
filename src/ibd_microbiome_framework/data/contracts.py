@@ -27,8 +27,6 @@ ALLOWED_IBD_LABELS = {
     "Crohn disease", "Crohn's disease (CD)", "Ulcerative colitis",
     "ulcerative colitis", "Ulcerative colitis (UC)",
 }
-ALLOWED_NIELSEN_CONTROL_LABELS = {"healthy", "Healthy", "control", "Control"}
-ALLOWED_NIELSEN_IBD_LABELS = {"IBD", "ibd"}
 
 
 @dataclass(frozen=True)
@@ -107,11 +105,6 @@ def build_manifest(spec: MatrixSpec, matrix_samples: Sequence[str]) -> pd.DataFr
         manifest["participant_id"] = manifest["sample_id"]
         manifest["site"] = "unknown"
         manifest["timepoint"] = "cross_sectional"
-    elif spec.cohort == "NielsenHB_2014":
-        manifest["origin"] = manifest.get("country", spec.cohort)
-        manifest["participant_id"] = manifest.get("Participant ID", manifest["sample_id"])
-        manifest["site"] = manifest.get("site_name", "unknown")
-        manifest["timepoint"] = manifest.get("timepoint", np.nan)
     else:
         manifest["origin"] = "HMP2"
         manifest["participant_id"] = _longitudinal_participant_ids(manifest, spec.cohort)
@@ -121,12 +114,8 @@ def build_manifest(spec: MatrixSpec, matrix_samples: Sequence[str]) -> pd.DataFr
         raise ValueError(f"{spec.metadata_path} lacks the required raw 'group' label column")
     raw = manifest["group"].astype("string").str.strip()
     observed = set(raw.dropna().tolist())
-    if spec.cohort == "NielsenHB_2014":
-        control_labels = ALLOWED_NIELSEN_CONTROL_LABELS
-        ibd_labels = ALLOWED_NIELSEN_IBD_LABELS
-    else:
-        control_labels = ALLOWED_CONTROL_LABELS
-        ibd_labels = ALLOWED_IBD_LABELS
+    control_labels = ALLOWED_CONTROL_LABELS
+    ibd_labels = ALLOWED_IBD_LABELS
     allowed = control_labels | ibd_labels
     unknown = sorted(observed - allowed)
     if raw.isna().any() or unknown:

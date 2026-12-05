@@ -21,7 +21,7 @@ SOURCES = Path("results/source_data")
 TARGETS = (
     ("HMP2_to_PRISM", "pooled", "visit", "Franzosa pooled", 220, 220),
     ("HMP2_to_PRISM", "discovery", "visit", "PRISM discovery", 155, 155),
-    ("HMP2_to_PRISM", "validation", "visit", "Dutch validation", 65, 65),
+    ("HMP2_to_PRISM", "validation", "visit", "Netherlands validation", 65, 65),
     ("PRISM_to_HMP2", "pooled", "visit", "HMP2 records", 1626, 130),
     ("PRISM_to_HMP2", "pooled", "participant", "HMP2 participants", 130, 130),
 )
@@ -108,17 +108,17 @@ def forest(ax, estimates, metric, labels):
     if metric == "roc_auc":
         ax.set_xlim(-0.19, 0.19)
         ax.set_xticks([-0.16, -0.08, 0, 0.08, 0.16])
-        ax.set_xlabel("ΔAUROC  (GAT − RF)")
+        ax.set_xlabel("ΔAUROC  (GATv2 − RF)")
     else:
         ax.set_xlim(-0.060, 0.035)
         ax.set_xticks([-0.06, -0.04, -0.02, 0, 0.02])
-        ax.set_xlabel("ΔBrier  (GAT − RF)")
+        ax.set_xlabel("ΔBrier  (GATv2 − RF)")
     ax.xaxis.set_major_formatter(FuncFormatter(lambda x, pos: "0" if x == 0 else f"{x:.2f}".replace("-", "−")))
 
 
 def pair_contributions(ax, pair_rows):
     style_axes(ax)
-    group = {"discovery": "PRISM", "validation": "Dutch"}
+    group = {"discovery": "PRISM", "validation": "Netherlands"}
     labels = []
     for y, row in enumerate(pair_rows):
         value = float(row["weighted_delta"])
@@ -154,8 +154,8 @@ def brier_steps(ax, stages):
     ax.set_xlim(-0.37, 2.38)
     ax.set_ylim(-0.015, 0.0155)
     ax.set_yticks([-0.01, 0, 0.01], ["−0.01", "0", "+0.01"])
-    ax.set_ylabel("ΔBrier  (GAT − RF)", labelpad=1)
-    ax.set_xticks(range(3), ["Per record", "Per person\nmean loss", "Per person\nmean probability"])
+    ax.set_ylabel("ΔBrier  (GATv2 − RF)", labelpad=1)
+    ax.set_xticks(range(3), ["Per record", "Per participant\nmean loss", "Per participant\nmean probability"])
     ax.tick_params(axis="x", labelsize=8.1)
     ax.tick_params(axis="x", length=0, pad=5)
 
@@ -170,8 +170,8 @@ def main():
                          "text.color": INK, "axes.labelcolor": INK, "xtick.color": INK,
                          "ytick.color": INK, "svg.fonttype": "none", "pdf.fonttype": 42})
     fig = plt.figure(figsize=(7.8, 5.05), facecolor="white")
-    heading(fig, 0.015, 0.975, "a", "Discrimination by target", "Higher ΔAUROC favours GAT")
-    heading(fig, 0.548, 0.975, "b", "Probability error by target", "Lower ΔBrier favours GAT")
+    heading(fig, 0.015, 0.975, "a", "Discrimination by target", "Higher ΔAUROC favours GATv2")
+    heading(fig, 0.548, 0.975, "b", "Probability error by target", "Lower ΔBrier favours GATv2")
     ax_a = fig.add_axes((0.188, 0.587, 0.327, 0.280))
     ax_b = fig.add_axes((0.590, 0.587, 0.372, 0.280))
     forest(ax_a, estimates, "roc_auc", [row[3] for row in TARGETS])
@@ -185,7 +185,7 @@ def main():
                loc="center", bbox_to_anchor=(0.50, 0.452), handlelength=1.6,
                columnspacing=2.1, handletextpad=0.55)
     heading(fig, 0.015, 0.400, "c", "Recruitment-group contributions", "Franzosa case / control pairing")
-    heading(fig, 0.548, 0.400, "d", "Brier difference by scoring rule", "Fixed predictions on HMP2")
+    heading(fig, 0.548, 0.400, "d", "Brier difference by scoring rule", "Identical predictions on HMP2")
     ax_c = fig.add_axes((0.168, 0.104, 0.347, 0.187))
     ax_d = fig.add_axes((0.640, 0.104, 0.322, 0.187))
     pair_contributions(ax_c, pairs)

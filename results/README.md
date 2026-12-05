@@ -4,7 +4,7 @@ The [display index](display_sources.csv) links each figure and table to the data
 
 | Directory | Contents |
 | --- | --- |
-| [comparisons](comparisons/) | Performance by target, source fit and scoring unit. Joint intervals resample target participants across ten fixed fits. |
+| [comparisons](comparisons/) | Performance by target, source fit and scoring unit. Joint intervals resample target participants across ten source fits. |
 | [source_data](source_data/) | Cohort denominators, shared taxa, model scores, source-pair AUROC contributions and participant-weighted Brier comparisons. |
 | [controls](controls/) | Known-truth rules and each seed's decision. |
 | [topology](topology/) | Inputs and fit-specific scores for the full-batch graph intervention and the node-identity sensitivity analysis. |
