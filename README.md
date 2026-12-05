@@ -13,7 +13,12 @@ python examples/fixed_predictions/check_output.py toy_scores.csv
 python scripts/decompose_predictions.py --predictions examples/fixed_predictions/predictions.csv --target-manifest examples/fixed_predictions/targets.csv --candidate procedure_a --reference procedure_b --mode both
 ```
 
-Specify a new file path for `--output`. `check_output.py` verifies all 18 paired target comparisons against expected values, and `decompose_predictions.py` partitions the pooled AUROC margin by recruitment origin pair and decomposes longitudinal Brier score shifts across record weighting, participant weighting and probability aggregation.
+Specify a new file path for `--output`. `check_output.py` verifies all 18 paired target comparisons against expected values, and `decompose_predictions.py` partitions the pooled AUROC margin by recruitment origin pair and decomposes longitudinal Brier score shifts across record weighting, participant weighting and probability aggregation. Expected output from the toy `decompose_predictions.py` run above:
+
+```text
+AUROC decomposition (procedure_a - procedure_b): delta_pooled=-0.180556, delta_within=-0.180556, within_contrib=-0.090278, cross_contrib=-0.090278
+Brier decomposition (procedure_a - procedure_b): stage_A=+0.037988, stage_B=+0.023397 (shift=-0.014591), stage_C=+0.017845 (shift=-0.005552)
+```
 
 ## Reproduce study tables or evaluate custom predictions
 
@@ -23,6 +28,7 @@ To inspect the ten primary GATv2 versus random forest target comparisons (Table 
 
 ```bash
 python scripts/show_target_decisions.py
+python scripts/decompose_predictions.py --self-test
 python repro/audits/validate_current_manuscript_index.py --root .
 python -m pytest -q
 ```
