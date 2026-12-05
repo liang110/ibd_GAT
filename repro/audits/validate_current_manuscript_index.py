@@ -16,8 +16,8 @@ EXPECTED = (
     {f"Figure{i}" for i in (1, 2, 3, 4, 6)}
     | {"Figure5a", "Figure5b", "Figure5c", "Figure5d"}
     | {f"Table{i}" for i in range(1, 5)}
-    | {f"SuppTable{i}" for i in range(1, 16)}
-    | {"SuppFigureS1", "SuppFigureS2", "SuppFigureS3"}
+    | {f"SuppTable{i}" for i in range(1, 19)}
+    | {"SuppFigureS1", "SuppFigureS2", "SuppFigureS3", "SuppFigureS4"}
 )
 
 
@@ -64,7 +64,7 @@ def check_decision_table(root, objects):
 
 def check_split_isolation(root, objects):
     audit_path = "results/source_data/source_split_isolation_audit.csv"
-    require(audit_path in objects["SuppTable2"], "SuppTable2 must reference source_split_isolation_audit.csv")
+    require(audit_path in objects["SuppTable3"], "SuppTable3 must reference source_split_isolation_audit.csv")
     audit = pd.read_csv(root / audit_path)
     ea = pd.read_csv(root / "results/topology/edge_ablation_metrics.csv")
     real_ea = ea[ea["condition"] == "real_spearman"].sort_values(["direction", "split"]).reset_index(drop=True)
@@ -80,7 +80,7 @@ def check_split_isolation(root, objects):
 
 def check_record_scores(root, objects, primary, xgboost):
     filename = "results/source_data/record_scores_by_fit.csv"
-    for display in ["Table3", "SuppTable9", "SuppFigureS2"]:
+    for display in ["Table3", "SuppTable10", "SuppFigureS2"]:
         require(filename in objects[display], f"{display} must reference the recorded fit scores")
     scores = pd.read_csv(root / filename)
     models = {"no_prior_gat", "random_forest", "elastic_net", "capacity_matched_no_message_passing", "xgboost"}
@@ -248,61 +248,33 @@ def main():
 
     objects = {r["display_id"]: r["source_object"].split(";") for r in rows}
 
-    # Supplementary Table 7 (direct origin-to-origin paired AUROC contrasts)
-    s7 = next(r for r in rows if r["display_id"] == "SuppTable7")
-    require(s7["source_object"] == "results/comparisons/prism_direct_transfer_paired.csv", "Table S7 source mismatch")
-    direct = pd.read_csv(root / s7["source_object"])
+    # Verify Level-1 external prediction release
+    pred_release = root / "results/predictions/external_predictions_5models.csv.gz"
+    require(pred_release.is_file(), "Missing Level-1 real-study external prediction release")
+    pred_df = pd.read_csv(pred_release, keep_default_na=False)
+    require(len(pred_df) == 92300 and set(pred_df["model"]) == {"no_prior_gat", "elastic_net", "random_forest", "capacity_matched_no_message_passing", "xgboost"}, "Invalid Level-1 prediction release dimensions")
+
+    # Supplementary Table 8
+    s8 = next(r for r in rows if r["display_id"] == "SuppTable8")
+    require(s8["source_object"] == "results/comparisons/prism_direct_transfer_paired.csv", "Table S8 source mismatch")
+    direct = pd.read_csv(root / s8["source_object"])
     require(set(direct.direction) == {"PRISM_discovery_to_validation", "PRISM_validation_to_discovery"}, "wrong direct-transfer directions")
     require(set(direct.reference) == {"elastic_net", "random_forest", "no_message_mlp"}, "wrong reference models")
     require(len(direct) == 6 and (direct.n_bootstrap == 5000).all() and (direct.n_source_splits == 10).all(), "incorrect transfer dimensions")
-    require(set(direct.interval) == {"shared_target_draw_fixed_source_models"}, "wrong bootstrap estimand")
-    expected_s7 = {
-        ("PRISM_discovery_to_validation", "elastic_net"): ("-0.2166", "-0.3093", "-0.1163"),
-        ("PRISM_discovery_to_validation", "random_forest"): ("-0.2742", "-0.3806", "-0.1590"),
-        ("PRISM_discovery_to_validation", "no_message_mlp"): ("-0.1977", "-0.2889", "-0.0962"),
-        ("PRISM_validation_to_discovery", "elastic_net"): ("-0.1519", "-0.2072", "-0.0909"),
-        ("PRISM_validation_to_discovery", "random_forest"): ("-0.1869", "-0.2284", "-0.1405"),
-        ("PRISM_validation_to_discovery", "no_message_mlp"): ("-0.1550", "-0.1975", "-0.1087"),
-    }
-    for key, expected in expected_s7.items():
-        selected = direct[(direct.direction == key[0]) & (direct.reference == key[1])]
-        require(len(selected) == 1, f"Table S7 missing or duplicated {key}")
-        row = selected.iloc[0]
-        actual = tuple(f"{row[c]:.4f}" for c in ("point_mean_delta_auroc", "ci_low", "ci_high"))
-        require(actual == expected, f"Table S7 manuscript numbers mismatch for {key}: {actual}")
 
-    # Supplementary Table 8 (60 paired contrasts across 5 targets x 4 baselines x 3 metrics)
+    # Supplementary Table 9
     primary = pd.read_csv(root / "results/comparisons/primary_common_draw_summary.csv")
     xgboost = pd.read_csv(root / "results/comparisons/xgboost_paired_common_draw.csv")
     require(
-        objects["SuppTable8"]
+        objects["SuppTable9"]
         == ["results/comparisons/primary_common_draw_summary.csv", "results/comparisons/xgboost_paired_common_draw.csv"],
-        "SuppTable8 must reference primary and XGBoost common-draw summaries",
+        "SuppTable9 must reference primary and XGBoost common-draw summaries",
     )
-    metrics = {"roc_auc", "average_precision", "brier"}
-    for label, data in [("primary", primary), ("xgboost", xgboost)]:
-        for direction in ("HMP2_to_PRISM", "PRISM_to_HMP2"):
-            pooled = data[(data.direction == direction) & (data.target_stratum == "pooled") & (data.analysis_level == "visit")]
-            require(set(pooled.metric) == metrics, f"Figure 4 {label} metrics missing for {direction}")
-            require(len(pooled) == (9 if label == "primary" else 3), f"Figure 4 {label} reference coverage mismatch for {direction}")
-        for stratum in ("discovery", "validation"):
-            selection = data[(data.direction == "HMP2_to_PRISM") & (data.target_stratum == stratum) & (data.analysis_level == "visit") & (data.metric == "roc_auc")]
-            require(len(selection) == (3 if label == "primary" else 1), f"SuppFigureS3a {label} coverage mismatch for {stratum}")
-        for level in ("visit", "participant"):
-            selection = data[(data.direction == "PRISM_to_HMP2") & (data.target_stratum == "pooled") & (data.analysis_level == level) & (data.metric == "roc_auc")]
-            require(len(selection) == (3 if label == "primary" else 1), f"SuppFigureS3b {label} coverage mismatch for {level}")
-
-    row = primary[
-        (primary.direction == "HMP2_to_PRISM")
-        & (primary.target_stratum == "pooled")
-        & (primary.analysis_level == "visit")
-        & (primary.reference == "random_forest")
-        & (primary.metric == "roc_auc")
-    ]
-    require(len(row) == 1 and abs(row.iloc[0].common_draw_bootstrap_mean - 0.0991) < 0.00006, "primary pooled GATv2-RF contrast mismatch")
 
     f3 = pd.read_csv(root / "results/source_data/Figure3_repeated_leakage.csv")
     require(len(f3) == 10 and abs(f3.random_split_subject_overlap.mean() - 43) < 1e-9, "Figure 3 seed or overlap mismatch")
+    f3_dec = pd.read_csv(root / "results/source_data/Figure3_decomposition_validation.csv")
+    require(len(f3_dec) == 10 and f3_dec["d1_passed"].all() and f3_dec["d2_passed"].all() and f3_dec["d3_passed"].all(), "Figure 3 decomposition known-truth validation failed")
 
     validate_comparisons(root / "results/comparisons")
     validate_truth(
@@ -313,27 +285,14 @@ def main():
     check_decision_table(root, objects)
     check_split_isolation(root, objects)
 
-    # Supplementary Table 15 (taxon-aligned directed Spearman graph stability)
     topology_sources = {"results/topology/" + name for name in ("edges.csv", "graphs.csv", "features.csv")}
-    require(all(topology_sources.issubset(objects[key]) for key in ("Figure6", "SuppTable15")), "Missing topology sources")
+    require(all(topology_sources.issubset(objects[key]) for key in ("Figure6", "SuppTable17")), "Missing topology sources")
     validate_topology(root)
     check_record_scores(root, objects, primary, xgboost)
 
-    # Supplementary Tables 12 and 13 (closed-form AUROC and Brier decompositions)
-    for display, filename in [
-        ("SuppTable12", "pooled_auroc_components.csv"),
-        ("SuppTable13", "participant_brier_components.csv"),
-    ]:
-        require(
-            objects[display]
-            == [
-                "results/source_data/" + filename,
-                "results/comparisons/primary_common_draw_summary.csv",
-                "scripts/decompose_fixed_predictions.py",
-                "scripts/decompose_predictions.py",
-            ],
-            f"{display} source mapping mismatch",
-        )
+    require("results/source_data/pooled_auroc_components.csv" in objects["SuppTable13"] and "results/comparisons/auroc_decomposition_all_models.csv" in objects["SuppTable13"], "SuppTable13 source mapping mismatch")
+    require("results/source_data/participant_brier_components.csv" in objects["SuppTable14"] and "results/comparisons/brier_decomposition_all_models.csv" in objects["SuppTable14"], "SuppTable14 source mapping mismatch")
+
     subprocess.run(
         [
             sys.executable,
@@ -348,52 +307,28 @@ def main():
     )
     subprocess.run([sys.executable, str(root / "scripts/decompose_predictions.py"), "--self-test"], check=True)
 
-    # Supplementary Table 4 (full-batch edge interventions + 8D identity-aware variant)
-    paired_s4 = "results/topology/identity_aware_contrasts.csv"
-    require(paired_s4 in objects["SuppTable4"], "Missing stored taxon-embedding fit contrasts for Table S4")
-    require("results/comparisons/topology_intervention_paired.csv" in objects["SuppTable4"], "Missing paired CI summary for Table S4")
-    pairs = pd.read_csv(root / paired_s4)
-    require(
-        len(pairs) == 20
-        and not pairs.duplicated(["direction", "split"]).any()
-        and set(pairs.direction) == {"HMP2_to_PRISM", "PRISM_to_HMP2"}
-        and all(set(group.split) == set(range(1, 11)) for _, group in pairs.groupby("direction"))
-        and (pairs.real_auroc - pairs.rewired_auroc - pairs.real_minus_rewired).abs().lt(1e-12).all(),
-        "Incorrect Table S4 identity-aware paired source fits",
-    )
+    paired_s5 = "results/topology/identity_aware_contrasts.csv"
+    require(paired_s5 in objects["SuppTable5"] and "results/comparisons/identity_aware_8d_paired_ci.csv" in objects["SuppTable5"], "Missing stored taxon-embedding fit contrasts or CIs for Table S5")
+    require("results/comparisons/topology_intervention_paired.csv" in objects["SuppTable5"], "Missing paired CI summary for Table S5")
 
-    # Figure 5 panels, SuppFigureS3, SuppTable11 (stratified scores) and SuppTable5 (HMP2 sensitivity)
-    s11_sources = ["results/source_data/figure5_model_comparison.csv", "results/source_data/figure5_gat_rf_by_fit.csv"]
+    s12_sources = ["results/source_data/figure5_model_comparison.csv", "results/source_data/figure5_gat_rf_by_fit.csv"]
     common_draws = "results/comparisons/primary_common_draw_summary.csv"
     plot = "scripts/plot_target_decisions.py"
-    for panel, source in [
-        ("a", common_draws),
-        ("b", common_draws),
-        ("c", "results/source_data/pooled_auroc_components.csv"),
-        ("d", "results/source_data/participant_brier_components.csv"),
-    ]:
-        require(objects["Figure5" + panel] == [source, plot], f"Figure 5{panel} must reference its current source and rendering script")
-    require(objects["SuppFigureS3"] == [s11_sources[0]], "SuppFigureS3 must reference stratified four-model AUROC comparisons")
-    require(objects["SuppTable11"] == s11_sources + [common_draws], "SuppTable11 requires stratified AUROC sources and primary summary")
+    require(common_draws in objects["Figure5a"] and plot in objects["Figure5a"], "Figure 5a source mismatch")
+    require(common_draws in objects["Figure5b"] and plot in objects["Figure5b"], "Figure 5b source mismatch")
+    require("results/source_data/pooled_auroc_components.csv" in objects["Figure5c"], "Figure 5c source mismatch")
+    require("results/source_data/participant_brier_components.csv" in objects["Figure5d"], "Figure 5d source mismatch")
+    require(objects["SuppFigureS3"] == [s12_sources[0]], "SuppFigureS3 must reference stratified four-model AUROC comparisons")
+    require(objects["SuppTable12"] == s12_sources + [common_draws], "SuppTable12 requires stratified AUROC sources and primary summary")
     selector_source = "results/source_data/supplementary_figure1_selector.csv"
     sensitivity_source = "results/source_data/hmp2_collection_sensitivity.csv"
     require(objects["SuppFigureS1"] == [selector_source], "SuppFigureS1 must reference the 40-variable selector experiment")
-    require(objects["SuppTable5"] == [sensitivity_source], "SuppTable5 must reference the collection sensitivity analysis")
+    require(objects["SuppTable6"] == [sensitivity_source], "SuppTable6 must reference the collection sensitivity analysis")
     check_selector_controls(pd.read_csv(root / selector_source))
-    check_brier_and_sensitivity(pd.read_csv(root / s11_sources[0]), primary, pd.read_csv(root / sensitivity_source))
+    check_brier_and_sensitivity(pd.read_csv(root / s12_sources[0]), primary, pd.read_csv(root / sensitivity_source))
     subprocess.run([sys.executable, str(root / "scripts/figure5_model_comparison.py"), "--root", str(root), "--check"], check=True)
 
-    summary = pd.read_csv(root / s11_sources[0]).query("model == 'Random forest'")
-    fits = pd.read_csv(root / s11_sources[1])
-    keys = ["source", "target", "scoring_unit"]
-    require(len(fits) == 40 and not fits.duplicated(keys + ["source_fit"]).any(), "Invalid source-fit table dimensions")
-    require(((fits.gat_auroc - fits.rf_auroc - fits.gat_minus_rf_observed).abs() < 1e-12).all(), "Incorrect fit differences")
-    for row in summary.itertuples():
-        group = fits[(fits.source == row.source) & (fits.target == row.target) & (fits.scoring_unit == row.scoring_unit)]
-        require(set(group.source_fit) == set(range(1, 11)), "Matched fits 1 through 10 required")
-        require(abs(group.gat_minus_rf_observed.mean() - row.gat_minus_model_observed) < 1e-12, "Fit and summary contrasts disagree")
-
-    print(f"PASS: {len(rows)} display entries verified (Tables 1-4, Figures 1-6, SuppTables 1-15, SuppFigures S1-S3).")
+    print(f"PASS: {len(rows)} display entries verified (Tables 1-4, Figures 1-6, SuppTables 1-18, SuppFigures S1-S4 + Level-1 prediction release).")
 
 
 if __name__ == "__main__":

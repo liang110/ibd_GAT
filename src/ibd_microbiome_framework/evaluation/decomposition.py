@@ -2,7 +2,8 @@
 
 Implements the two exact attribution identities described in the manuscript
 (Eqs. 11a-14b) for arbitrary paired external predictions, arbitrary numbers of
-target recruitment origins, and arbitrary model names or fit counts.
+target recruitment origins, and arbitrary model names or fit counts, together
+with paired target-participant cluster bootstrap confidence intervals.
 """
 
 from __future__ import annotations
@@ -10,8 +11,11 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
+import hashlib
 from statistics import fmean
 from typing import Iterable, Mapping, Sequence
+
+import numpy as np
 
 
 def pair_auroc(case_scores: Sequence[float], control_scores: Sequence[float]) -> float:
@@ -66,6 +70,10 @@ def _check_single_direction(directions: set[str]) -> None:
             f"Multiple transfer directions present ({sorted(directions)}); "
             "filter to a single direction before decomposing."
         )
+
+
+def _stable_seed_offset(seed_tag: str) -> int:
+    return int.from_bytes(hashlib.sha256(seed_tag.encode("utf-8")).digest()[:4], "big")
 
 
 def decompose_pooled_auroc(
@@ -214,16 +222,7 @@ def decompose_longitudinal_brier(
     model_col: str = "model",
     prob_col: str = "probability",
 ) -> list[BrierStageSummary]:
-    """Two-stage longitudinal Brier decomposition across scoring stages A, B and C.
-
-    Stage A (record_weighted_loss): equal weight per record.
-    Stage B (participant_equal_record_loss): equal weight per participant over record losses.
-    Stage C (participant_mean_probability): equal weight per participant over mean probabilities.
-
-    Satisfies exact variance and shift identities for constant participant labels:
-        mean_r(BS_B - BS_C) == mean_{r,q}(Var_j(p_{q,j}))
-        delta_C - delta_A == (delta_B - delta_A) + (delta_C - delta_B).
-    """
+    """Two-stage longitudinal Brier decomposition across scoring stages A, B and C."""
     models = (candidate, reference)
     meta: dict[str, tuple[str, int]] = {}
     fits: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
@@ -325,3 +324,276 @@ def decompose_longitudinal_brier(
         )
         prev_delta = delta
     return out
+
+
+def bootstrap_pooled_auroc_decomposition(
+    rows: Iterable[Mapping[str, object]],
+    *,
+    candidate: str,
+    reference: str,
+    n_bootstrap: int = 5000,
+    seed: int = 20261112,
+    seed_tag: str | None = None,
+    origins: Sequence[str] | None = None,
+    expected_samples: Sequence[str] | None = None,
+    fit_col: str | None = None,
+    sample_col: str = "sample_id",
+    participant_col: str = "participant_id",
+    origin_col: str | None = None,
+    outcome_col: str = "outcome",
+    model_col: str = "model",
+    prob_col: str = "probability",
+) -> dict[str, object]:
+    """Paired target-participant cluster bootstrap 95% CIs for AUROC decomposition."""
+    if n_bootstrap <= 0:
+        raise ValueError("n_bootstrap must be positive.")
+    row_list = list(rows)
+    point = decompose_pooled_auroc(
+        row_list,
+        candidate=candidate,
+        reference=reference,
+        origins=origins,
+        expected_samples=expected_samples,
+        fit_col=fit_col,
+        sample_col=sample_col,
+        origin_col=origin_col,
+        outcome_col=outcome_col,
+        model_col=model_col,
+        prob_col=prob_col,
+    )
+    resolved_fit = fit_col or _resolve_col(row_list[0], ("split", "fit_id"))
+    resolved_origin = origin_col or _resolve_col(row_list[0], ("origin", "target_origin"))
+    has_pid = participant_col in row_list[0]
+
+    meta_map: dict[str, tuple[str, str, int]] = {}
+    fits: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
+    for row in row_list:
+        m = str(row[model_col])
+        if m not in (candidate, reference):
+            continue
+        sid = str(row[sample_col])
+        pid = str(row[participant_col]).strip() if has_pid and str(row[participant_col]).strip() else sid
+        orig = str(row[resolved_origin]).strip()
+        y = int(row[outcome_col])
+        meta_map.setdefault(sid, (pid, orig, y))
+        fits[str(row[resolved_fit])].setdefault(sid, {})[m] = float(row[prob_col])
+
+    ordered_sids = sorted(meta_map.keys())
+    pids = np.asarray([meta_map[s][0] for s in ordered_sids], dtype=object)
+    origs = np.asarray([meta_map[s][1] for s in ordered_sids], dtype=object)
+    ys = np.asarray([meta_map[s][2] for s in ordered_sids], dtype=np.int8)
+
+    unique_pids: list[str] = []
+    seen_pids: set[str] = set()
+    for p in pids:
+        if str(p) not in seen_pids:
+            seen_pids.add(str(p))
+            unique_pids.append(str(p))
+    pid_to_cluster = {p: idx for idx, p in enumerate(unique_pids)}
+    row_cluster = np.asarray([pid_to_cluster[str(p)] for p in pids], dtype=int)
+
+    active_pairs = [(c.case_origin, c.control_origin) for c in point["components"]]
+    active_origins = sorted({o for pair in active_pairs for o in pair})
+    idx_by_group = {
+        (o, cl): np.flatnonzero((origs == o) & (ys == cl))
+        for o in active_origins
+        for cl in (0, 1)
+    }
+
+    eff_seed = seed + (_stable_seed_offset(seed_tag) if seed_tag else 0)
+    rng = np.random.default_rng(eff_seed)
+    draws: list[np.ndarray] = []
+    attempts = 0
+    max_attempts = max(n_bootstrap * 40, n_bootstrap + 200)
+    while len(draws) < n_bootstrap and attempts < max_attempts:
+        attempts += 1
+        sampled = rng.integers(0, len(unique_pids), size=len(unique_pids))
+        counts = np.bincount(sampled, minlength=len(unique_pids)).astype(float)
+        w = counts[row_cluster]
+        if np.unique(ys[w > 0]).size < 2:
+            continue
+        if any(len(idx_by_group[(g, 1)]) > 0 and w[idx_by_group[(g, 1)]].sum() <= 0 for g, _ in active_pairs):
+            continue
+        if any(len(idx_by_group[(gc, 0)]) > 0 and w[idx_by_group[(gc, 0)]].sum() <= 0 for _, gc in active_pairs):
+            continue
+        draws.append(w)
+    if len(draws) != n_bootstrap:
+        raise RuntimeError(f"Only {len(draws)}/{n_bootstrap} valid bootstrap draws obtained for AUROC decomposition.")
+    w_mat = np.stack(draws, axis=0)
+
+    fit_keys = sorted(fits.keys())
+    d_pair_draws: dict[tuple[str, str], np.ndarray] = {}
+    n_pair_draws: dict[tuple[str, str], np.ndarray] = {}
+    for g, gc in active_pairs:
+        ic = idx_by_group[(g, 1)]
+        i0 = idx_by_group[(gc, 0)]
+        wc = w_mat[:, ic]
+        w0 = w_mat[:, i0]
+        den = wc.sum(axis=1) * w0.sum(axis=1)
+        n_pair_draws[(g, gc)] = den
+        split_deltas = []
+        for fk in fit_keys:
+            panel = fits[fk]
+            pc_case = np.asarray([panel[ordered_sids[i]][candidate] for i in ic], dtype=float)
+            pc_ctrl = np.asarray([panel[ordered_sids[i]][candidate] for i in i0], dtype=float)
+            pr_case = np.asarray([panel[ordered_sids[i]][reference] for i in ic], dtype=float)
+            pr_ctrl = np.asarray([panel[ordered_sids[i]][reference] for i in i0], dtype=float)
+            phi_c = np.where(pc_case[:, None] > pc_ctrl[None, :], 1.0, np.where(pc_case[:, None] == pc_ctrl[None, :], 0.5, 0.0))
+            phi_r = np.where(pr_case[:, None] > pr_ctrl[None, :], 1.0, np.where(pr_case[:, None] == pr_ctrl[None, :], 0.5, 0.0))
+            auc_c = np.einsum("bi,ij,bj->b", wc, phi_c, w0, optimize=True) / den
+            auc_r = np.einsum("bi,ij,bj->b", wc, phi_r, w0, optimize=True) / den
+            split_deltas.append(auc_c - auc_r)
+        d_pair_draws[(g, gc)] = np.mean(np.stack(split_deltas, axis=0), axis=0)
+
+    tot_pairs_dr = sum(n_pair_draws.values())
+    w_delta_draws = {k: (n_pair_draws[k] / tot_pairs_dr) * d_pair_draws[k] for k in active_pairs}
+    d_pooled_dr = sum(w_delta_draws.values())
+    within_keys = [k for k in active_pairs if k[0] == k[1]]
+    cross_keys = [k for k in active_pairs if k[0] != k[1]]
+    within_contrib_dr = sum(w_delta_draws[k] for k in within_keys) if within_keys else np.zeros(n_bootstrap)
+    cross_contrib_dr = sum(w_delta_draws[k] for k in cross_keys) if cross_keys else np.zeros(n_bootstrap)
+    if within_keys:
+        within_pairs_dr = sum(n_pair_draws[k] for k in within_keys)
+        d_within_dr = sum(n_pair_draws[k] * d_pair_draws[k] for k in within_keys) / within_pairs_dr
+        d_shift_dr = d_pooled_dr - d_within_dr
+    else:
+        d_within_dr = np.full(n_bootstrap, np.nan)
+        d_shift_dr = np.full(n_bootstrap, np.nan)
+
+    def _ci(arr: np.ndarray) -> tuple[float, float]:
+        return float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))
+
+    return {
+        **point,
+        "n_bootstrap": n_bootstrap,
+        "delta_pooled_ci": _ci(d_pooled_dr),
+        "delta_within_ci": _ci(d_within_dr) if within_keys else (float("nan"), float("nan")),
+        "pooled_minus_within": point["delta_pooled"] - point["delta_within"],
+        "pooled_minus_within_ci": _ci(d_shift_dr) if within_keys else (float("nan"), float("nan")),
+        "within_contribution_ci": _ci(within_contrib_dr),
+        "cross_contribution_ci": _ci(cross_contrib_dr),
+        "component_cis": {
+            k: {
+                "delta_auroc_ci": _ci(d_pair_draws[k]),
+                "weighted_delta_ci": _ci(w_delta_draws[k]),
+            }
+            for k in active_pairs
+        },
+    }
+
+
+def bootstrap_longitudinal_brier_decomposition(
+    rows: Iterable[Mapping[str, object]],
+    *,
+    candidate: str,
+    reference: str,
+    n_bootstrap: int = 5000,
+    seed: int = 20261112,
+    seed_tag: str | None = None,
+    expected_samples: Sequence[str] | None = None,
+    fit_col: str | None = None,
+    sample_col: str = "sample_id",
+    participant_col: str = "participant_id",
+    outcome_col: str = "outcome",
+    model_col: str = "model",
+    prob_col: str = "probability",
+) -> dict[str, object]:
+    """Paired target-participant cluster bootstrap 95% CIs for two-stage Brier decomposition."""
+    if n_bootstrap <= 0:
+        raise ValueError("n_bootstrap must be positive.")
+    row_list = list(rows)
+    stages = decompose_longitudinal_brier(
+        row_list,
+        candidate=candidate,
+        reference=reference,
+        expected_samples=expected_samples,
+        fit_col=fit_col,
+        sample_col=sample_col,
+        participant_col=participant_col,
+        outcome_col=outcome_col,
+        model_col=model_col,
+        prob_col=prob_col,
+    )
+    resolved_fit = fit_col or _resolve_col(row_list[0], ("split", "fit_id"))
+    meta_map: dict[str, tuple[str, int]] = {}
+    fits: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
+    for row in row_list:
+        m = str(row[model_col])
+        if m not in (candidate, reference):
+            continue
+        sid = str(row[sample_col])
+        pid = str(row[participant_col]).strip()
+        y = int(row[outcome_col])
+        meta_map.setdefault(sid, (pid, y))
+        fits[str(row[resolved_fit])].setdefault(sid, {})[m] = float(row[prob_col])
+
+    ordered_sids = sorted(meta_map.keys())
+    pids = [meta_map[s][0] for s in ordered_sids]
+    ys = np.asarray([meta_map[s][1] for s in ordered_sids], dtype=float)
+
+    unique_pids: list[str] = []
+    seen_pids: set[str] = set()
+    for p in pids:
+        if p not in seen_pids:
+            seen_pids.add(p)
+            unique_pids.append(p)
+    pid_to_idx = {p: idx for idx, p in enumerate(unique_pids)}
+    row_pid_idx = np.asarray([pid_to_idx[p] for p in pids], dtype=int)
+    n_q = np.bincount(row_pid_idx, minlength=len(unique_pids)).astype(float)
+    y_q = np.asarray([ys[row_pid_idx == i][0] for i in range(len(unique_pids))], dtype=float)
+
+    eff_seed = seed + (_stable_seed_offset(seed_tag) if seed_tag else 0)
+    rng = np.random.default_rng(eff_seed)
+    counts_list: list[np.ndarray] = []
+    attempts = 0
+    max_attempts = max(n_bootstrap * 40, n_bootstrap + 200)
+    while len(counts_list) < n_bootstrap and attempts < max_attempts:
+        attempts += 1
+        sampled = rng.integers(0, len(unique_pids), size=len(unique_pids))
+        c = np.bincount(sampled, minlength=len(unique_pids)).astype(float)
+        if np.unique(y_q[c > 0]).size < 2:
+            continue
+        counts_list.append(c)
+    if len(counts_list) != n_bootstrap:
+        raise RuntimeError(f"Only {len(counts_list)}/{n_bootstrap} valid bootstrap draws obtained for Brier decomposition.")
+    m_q = np.stack(counts_list, axis=0)
+    tot_rec = m_q @ n_q
+
+    fit_keys = sorted(fits.keys())
+    stage_draws: dict[tuple[str, str], list[np.ndarray]] = defaultdict(list)
+    for fk in fit_keys:
+        panel = fits[fk]
+        for model in (candidate, reference):
+            p_vec = np.asarray([panel[s][model] for s in ordered_sids], dtype=float)
+            sq_err = (p_vec - ys) ** 2
+            sum_sq_q = np.bincount(row_pid_idx, weights=sq_err, minlength=len(unique_pids))
+            loss_mean_q = sum_sq_q / n_q
+            p_mean_q = np.bincount(row_pid_idx, weights=p_vec, minlength=len(unique_pids)) / n_q
+            loss_pmean_q = (p_mean_q - y_q) ** 2
+            stage_draws[(model, "A")].append((m_q @ sum_sq_q) / tot_rec)
+            stage_draws[(model, "B")].append((m_q @ loss_mean_q) / len(unique_pids))
+            stage_draws[(model, "C")].append((m_q @ loss_pmean_q) / len(unique_pids))
+
+    da = np.mean(np.stack(stage_draws[(candidate, "A")], axis=0), axis=0) - np.mean(np.stack(stage_draws[(reference, "A")], axis=0), axis=0)
+    db = np.mean(np.stack(stage_draws[(candidate, "B")], axis=0), axis=0) - np.mean(np.stack(stage_draws[(reference, "B")], axis=0), axis=0)
+    dc = np.mean(np.stack(stage_draws[(candidate, "C")], axis=0), axis=0) - np.mean(np.stack(stage_draws[(reference, "C")], axis=0), axis=0)
+    sh_ab = db - da
+    sh_bc = dc - db
+    sh_ac = dc - da
+
+    def _ci(arr: np.ndarray) -> tuple[float, float]:
+        return float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))
+
+    return {
+        "stages": stages,
+        "n_bootstrap": n_bootstrap,
+        "stage_A_ci": _ci(da),
+        "stage_B_ci": _ci(db),
+        "stage_C_ci": _ci(dc),
+        "shift_AB_weighting": stages[1].change_from_previous,
+        "shift_AB_ci": _ci(sh_ab),
+        "shift_BC_variance": stages[2].change_from_previous,
+        "shift_BC_ci": _ci(sh_bc),
+        "shift_AC_total": stages[2].delta_brier - stages[0].delta_brier,
+        "shift_AC_ci": _ci(sh_ac),
+    }

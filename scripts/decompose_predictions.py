@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 from pathlib import Path
 import sys
 
@@ -13,6 +14,8 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from ibd_microbiome_framework.evaluation.decomposition import (  # noqa: E402
+    bootstrap_longitudinal_brier_decomposition,
+    bootstrap_pooled_auroc_decomposition,
     decompose_longitudinal_brier,
     decompose_pooled_auroc,
     pair_auroc,
@@ -20,6 +23,9 @@ from ibd_microbiome_framework.evaluation.decomposition import (  # noqa: E402
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
+    if path.suffix.lower() == ".gz":
+        with gzip.open(path, "rt", encoding="utf-8-sig", newline="") as handle:
+            return list(csv.DictReader(handle))
     with path.open(encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle))
 
@@ -138,12 +144,14 @@ def _self_test() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true", help="Verify exact mathematical identities.")
-    parser.add_argument("--predictions", type=Path, help="Long-format paired predictions CSV.")
+    parser.add_argument("--predictions", type=Path, help="Long-format paired predictions CSV or CSV.GZ.")
     parser.add_argument("--target-manifest", type=Path, help="Optional target manifest CSV supplying origin.")
     parser.add_argument("--direction", help="Optional direction filter.")
     parser.add_argument("--candidate", default="procedure_a")
     parser.add_argument("--reference", default="procedure_b")
     parser.add_argument("--mode", choices=("auroc", "brier", "both"), default="both")
+    parser.add_argument("--bootstrap-draws", type=int, default=0, help="Paired target-participant bootstrap draws for 95% CIs.")
+    parser.add_argument("--seed", type=int, default=20261112, help="Bootstrap RNG seed.")
     args = parser.parse_args()
 
     if args.self_test:
@@ -155,31 +163,80 @@ def main() -> None:
     rows, expected_samples = _load_rows(
         args.predictions, args.target_manifest, args.direction, args.candidate, args.reference
     )
+    seed_tag = f"{args.direction}|pooled|visit" if args.direction and args.seed == 20261112 else None
+
     if args.mode in ("auroc", "both"):
-        res = decompose_pooled_auroc(
-            rows,
-            candidate=args.candidate,
-            reference=args.reference,
-            expected_samples=expected_samples,
-        )
-        print(
-            f"AUROC decomposition ({args.candidate} - {args.reference}): "
-            f"delta_pooled={res['delta_pooled']:+.6f}, delta_within={res['delta_within']:+.6f}, "
-            f"within_contrib={res['within_contribution']:+.6f}, cross_contrib={res['cross_contribution']:+.6f}"
-        )
+        if args.bootstrap_draws > 0:
+            res = bootstrap_pooled_auroc_decomposition(
+                rows,
+                candidate=args.candidate,
+                reference=args.reference,
+                n_bootstrap=args.bootstrap_draws,
+                seed=args.seed,
+                seed_tag=seed_tag,
+                expected_samples=expected_samples,
+            )
+            p_lo, p_hi = res["delta_pooled_ci"]
+            w_lo, w_hi = res["delta_within_ci"]
+            s_lo, s_hi = res["pooled_minus_within_ci"]
+            print(
+                f"AUROC decomposition ({args.candidate} - {args.reference}): "
+                f"delta_pooled={res['delta_pooled']:+.6f} [{p_lo:+.6f}, {p_hi:+.6f}], "
+                f"delta_within={res['delta_within']:+.6f} [{w_lo:+.6f}, {w_hi:+.6f}], "
+                f"pooled_minus_within={res['pooled_minus_within']:+.6f} [{s_lo:+.6f}, {s_hi:+.6f}]"
+            )
+        else:
+            res = decompose_pooled_auroc(
+                rows,
+                candidate=args.candidate,
+                reference=args.reference,
+                expected_samples=expected_samples,
+            )
+            print(
+                f"AUROC decomposition ({args.candidate} - {args.reference}): "
+                f"delta_pooled={res['delta_pooled']:+.6f}, delta_within={res['delta_within']:+.6f}, "
+                f"within_contrib={res['within_contribution']:+.6f}, cross_contrib={res['cross_contribution']:+.6f}"
+            )
     if args.mode in ("brier", "both"):
-        stages = decompose_longitudinal_brier(
-            rows,
-            candidate=args.candidate,
-            reference=args.reference,
-            expected_samples=expected_samples,
-        )
-        print(
-            f"Brier decomposition ({args.candidate} - {args.reference}): "
-            f"stage_A={stages[0].delta_brier:+.6f}, stage_B={stages[1].delta_brier:+.6f} "
-            f"(shift={stages[1].change_from_previous:+.6f}), stage_C={stages[2].delta_brier:+.6f} "
-            f"(shift={stages[2].change_from_previous:+.6f})"
-        )
+        if args.bootstrap_draws > 0:
+            bres = bootstrap_longitudinal_brier_decomposition(
+                rows,
+                candidate=args.candidate,
+                reference=args.reference,
+                n_bootstrap=args.bootstrap_draws,
+                seed=args.seed,
+                seed_tag=seed_tag,
+                expected_samples=expected_samples,
+            )
+            st = bres["stages"]
+            a_lo, a_hi = bres["stage_A_ci"]
+            b_lo, b_hi = bres["stage_B_ci"]
+            c_lo, c_hi = bres["stage_C_ci"]
+            ab_lo, ab_hi = bres["shift_AB_ci"]
+            bc_lo, bc_hi = bres["shift_BC_ci"]
+            ac_lo, ac_hi = bres["shift_AC_ci"]
+            print(
+                f"Brier decomposition ({args.candidate} - {args.reference}): "
+                f"stage_A={st[0].delta_brier:+.6f} [{a_lo:+.6f}, {a_hi:+.6f}], "
+                f"stage_B={st[1].delta_brier:+.6f} [{b_lo:+.6f}, {b_hi:+.6f}] "
+                f"(shift_AB={bres['shift_AB_weighting']:+.6f} [{ab_lo:+.6f}, {ab_hi:+.6f}]), "
+                f"stage_C={st[2].delta_brier:+.6f} [{c_lo:+.6f}, {c_hi:+.6f}] "
+                f"(shift_BC={bres['shift_BC_variance']:+.6f} [{bc_lo:+.6f}, {bc_hi:+.6f}], "
+                f"total_AC={bres['shift_AC_total']:+.6f} [{ac_lo:+.6f}, {ac_hi:+.6f}])"
+            )
+        else:
+            stages = decompose_longitudinal_brier(
+                rows,
+                candidate=args.candidate,
+                reference=args.reference,
+                expected_samples=expected_samples,
+            )
+            print(
+                f"Brier decomposition ({args.candidate} - {args.reference}): "
+                f"stage_A={stages[0].delta_brier:+.6f}, stage_B={stages[1].delta_brier:+.6f} "
+                f"(shift={stages[1].change_from_previous:+.6f}), stage_C={stages[2].delta_brier:+.6f} "
+                f"(shift={stages[2].change_from_previous:+.6f})"
+            )
 
 
 if __name__ == "__main__":

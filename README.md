@@ -1,6 +1,6 @@
 # A framework for benchmarking microbiome classifiers across heterogeneous inflammatory bowel disease cohorts
 
-This repository accompanies the *Briefings in Bioinformatics* Problem Solving Protocol for target-specific cross-cohort microbiome benchmarking. It harmonizes shared species profiles across heterogeneous inflammatory bowel disease (IBD) cohorts, fits source-only classifiers under participant-grouped splitting, compares external predictions under an explicit five-tuple evaluation specification using shared target-participant cluster bootstrapping, and implements two closed-form attribution identities (recruitment-pair AUROC decomposition and two-stage longitudinal Brier decomposition).
+This repository accompanies the *Briefings in Bioinformatics* Problem Solving Protocol for target-specific cross-cohort microbiome benchmarking. It harmonizes shared species profiles across heterogeneous inflammatory bowel disease (IBD) cohorts, fits source-only classifiers under participant-grouped splitting, compares external predictions under an explicit five-tuple evaluation specification using shared target-participant cluster bootstrapping, and implements two closed-form attribution identities (recruitment-pair AUROC decomposition and two-stage longitudinal Brier decomposition) with paired bootstrap confidence intervals.
 
 ## Quick start
 
@@ -20,7 +20,16 @@ AUROC decomposition (procedure_a - procedure_b): delta_pooled=-0.180556, delta_w
 Brier decomposition (procedure_a - procedure_b): stage_A=+0.037988, stage_B=+0.023397 (shift=-0.014591), stage_C=+0.017845 (shift=-0.005552)
 ```
 
-## Reproduce study tables or evaluate custom predictions
+## Reproduce real-study decompositions directly from released external predictions
+
+De-identified sample-level external predictions across all five evaluated classifiers, both transfer directions and ten source splits (92,300 rows) are packaged in `results/predictions/external_predictions_5models.csv.gz` so all manuscript decompositions and 5,000-draw conditional 95% intervals can be reproduced directly without model retraining:
+
+```bash
+python scripts/decompose_predictions.py --predictions results/predictions/external_predictions_5models.csv.gz --direction HMP2_to_PRISM --candidate no_prior_gat --reference random_forest --mode auroc --bootstrap-draws 5000
+python scripts/decompose_predictions.py --predictions results/predictions/external_predictions_5models.csv.gz --direction PRISM_to_HMP2 --candidate no_prior_gat --reference random_forest --mode brier --bootstrap-draws 5000
+```
+
+## Reproduce full study tables or evaluate custom predictions
 
 The [reproducibility guide](docs/reproducibility.md) documents downloading the public HMP2 and Franzosa releases, harmonizing the 126 shared candidate taxa, fitting primary GATv2 and tabular comparators, and running the target scorer or closed-form decomposition CLI on your own external predictions.
 

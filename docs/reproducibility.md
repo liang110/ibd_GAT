@@ -28,23 +28,26 @@ python -m pip install -e ".[model]"
 python scripts/run_no_prior_gat_transfer.py --contract-dir prepared/contract --prepared-dir prepared --output-dir run_primary --topology spearman --n-splits 10
 ```
 
-Use a new output directory. This entry point fits primary minibatch GATv2, elastic net and random forest in both directions across ten participant-grouped source splits. The benchmark also evaluates an independently trained two-layer MLP and a complete-source refitted XGBoost comparator tuned via participant-grouped inner folds, alongside an independent full-batch graph-input sensitivity branch (`Real`, degree-preserving `Rewired` and `Identity`). [Training configurations](../repro/audits/training_configuration.json) · [Topology settings](../results/topology/training.json)
+Use a new output directory. This entry point fits primary minibatch GATv2, elastic net and random forest in both directions across ten participant-grouped source splits. The benchmark also evaluates an independently trained two-layer MLP and a complete-source-fitted XGBoost comparator tuned via participant-grouped inner folds, alongside an independent full-batch graph-input sensitivity branch (`Real`, degree-preserving `Rewired` and `Identity`). [Training configurations](../repro/audits/training_configuration.json) · [Topology settings](../results/topology/training.json)
 
 ## Score and decompose external predictions
 
+De-identified real-study external predictions across all five classifiers (`no_prior_gat`, `elastic_net`, `random_forest`, `capacity_matched_no_message_passing` and `xgboost`) are provided in `results/predictions/external_predictions_5models.csv.gz` (92,300 rows) for direct verification without retraining:
+
 ```bash
+python scripts/decompose_predictions.py --predictions results/predictions/external_predictions_5models.csv.gz --direction HMP2_to_PRISM --candidate no_prior_gat --reference random_forest --mode auroc --bootstrap-draws 5000
+python scripts/decompose_predictions.py --predictions results/predictions/external_predictions_5models.csv.gz --direction PRISM_to_HMP2 --candidate no_prior_gat --reference random_forest --mode brier --bootstrap-draws 5000
 python scripts/score_fixed_predictions.py --predictions run_primary/paired_predictions.csv --prepared-dir prepared --candidate no_prior_gat --references random_forest elastic_net --expected-fits 10 --n-bootstrap 5000 --output external_scores.csv
-python scripts/decompose_predictions.py --predictions examples/fixed_predictions/predictions.csv --target-manifest examples/fixed_predictions/targets.csv --candidate procedure_a --reference procedure_b --mode both
 ```
 
-For an additional classifier, supply its CSV after `--predictions` alongside the other model files (one row per direction, fit, classifier and target record).
+For an additional classifier, supply its CSV or `.csv.gz` after `--predictions` alongside the other model files (one row per direction, fit, classifier and target record).
 
 | Input | Required columns |
 | --- | --- |
-| Predictions | `direction,split,model,sample_id,participant_id,outcome,probability` |
+| Predictions | `direction,split,model,sample_id,participant_id,outcome,probability` (optional `origin`) |
 | Target manifest (`--target-manifest`, alternative to `--prepared-dir`) | `direction,sample_id,participant_id,outcome,origin` |
 
-Code `outcome` as `0` or `1` and supply predicted probability for class `1`. All compared models must cover the identical target panel in every split. Leave `origin` blank for targets without recruitment strata. `score_fixed_predictions.py` computes AUROC, average precision, Brier score and paired contrasts with shared target-participant cluster bootstrap intervals. `decompose_predictions.py` computes exact recruitment-pair AUROC attribution (Eqs. 11a–12b) and two-stage longitudinal Brier decomposition (Eqs. 13a–14b) for arbitrary multi-origin or longitudinal prediction tables.
+Code `outcome` as `0` or `1` and supply predicted probability for class `1`. All compared models must cover the identical target panel in every split. Leave `origin` blank for targets without recruitment strata. `score_fixed_predictions.py` computes AUROC, average precision, Brier score and paired contrasts with shared target-participant cluster bootstrap intervals. `decompose_predictions.py` computes exact recruitment-pair AUROC attribution (Eqs. 11a–12b) and two-stage longitudinal Brier decomposition (Eqs. 13a–14b) with optional `--bootstrap-draws` paired target-participant confidence intervals.
 
 To evaluate HMP2 read-depth inclusion and equal-collection weighting sensitivity:
 
