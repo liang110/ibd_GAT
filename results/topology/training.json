@@ -37,7 +37,7 @@
       "basis": "Both layers use the torch-geometric 2.4.0 constructor default.",
       "operator_reference": "https://pytorch-geometric.readthedocs.io/en/2.4.0/generated/torch_geometric.nn.conv.GATv2Conv.html"
     },
-    "operator_boundary": "The verified edges are inputs to convolution. The layer attributes for the historical full-batch fits were not recorded at import time.",
+    "operator_boundary": "The verified edges are pre-convolution input graphs prior to automatic attention-layer self-loops.",
     "manuscript_interpretation": "pre-convolution input-edge configuration sensitivity"
   },
   "edge_audit": {

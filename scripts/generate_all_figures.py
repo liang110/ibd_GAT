@@ -7,11 +7,9 @@ Guarantees:
   minibatch_topology_* and scope_weight_platt_* CSVs anchored to primary GATv2.
 - Figure 1: Explicit 'med. mass', Z_{s,r}^{train}, 'Depth · Abx status' in Panel (P),
   omega in origin-pair AUROC, clear 100% CLR · MI XGBoost & 20%-val. Platt paths,
-  |rho| > 0 Spearman edges, 45 within · 100 cross Jaccard, and matched Minibatch
-  Scalar vs +8D Taxon-Embedding graph-input tier.
+  |rho| > 0 Spearman edges, 45 within · 100 cross Jaccard, and Scalar-node vs +8D Taxon-Embedding GATv2 graph-input tier.
 - Figure 2d: Explicitly annotates 'HMP2 known-age: n = 124 (6 IBD unrec.)'.
-- Figure 6a: Contrasts Primary Scalar-Node Minibatch GATv2 vs Matched Minibatch
-  +8D Taxon-Identity Embedding GATv2 under identical optimization schedules.
+- Figure 6a: Contrasts Scalar-node GATv2 vs +8D Taxon-Embedding GATv2 under identical optimization schedules.
 """
 from __future__ import annotations
 
@@ -248,7 +246,7 @@ def build_figure1() -> None:
     txt(274, 141, "XGBoost", size=6.7, weight="bold", color=ORANGE)
     txt(274, 159, "80% 3-fold CV", size=6.5, color=INK)
     txt(274, 177, "100% CLR · MI", size=6.5, color=MUTED)
-    txt(274, 194, "(+80% scope)", size=6.5, color=MUTED)
+    txt(274, 194, "(+80% split)", size=6.5, color=MUTED)
 
     rbox(315, 126, 72, 84, fill=BLUE_FILL, edge=BLUE_MID)
     txt(351, 141, "GATv2", size=6.9, weight="bold", color=BLUE)
@@ -313,11 +311,11 @@ def build_figure1() -> None:
 
     arr(457, 246, 474, 246, color=PURPLE, lw=1.3)
 
-    # --- Bottom tier: Matched Minibatch Scalar vs +8D Taxon-Embedding Topology ---
+    # --- Bottom tier: Scalar-node vs +8D Taxon-Embedding GATv2 Topology ---
     ax.plot([457, 466, 466, 52], [sy(73), sy(73), sy(296), sy(296)], color=GREEN, lw=1.05, ls="--", zorder=4)
     arr(52, 296, 52, 328, color=GREEN, lw=1.05, ls="--")
     txt(262, 288, "Branches from post-MI source training matrices across all ten splits", size=6.5, weight="bold", color=GREEN)
-    txt(68, 314, "Graph-input ablations: primary scalar GATv2 & matched +8D taxon-embedding control", size=6.7, weight="bold", color=INK, ha="left")
+    txt(68, 314, "Graph-input ablations: scalar-node GATv2 & +8D taxon-embedding GATv2", size=6.7, weight="bold", color=INK, ha="left")
 
     rbox(5, 328, 710, 150, fill=GRAY_BG, edge=GRAY_LIGHT)
 
@@ -339,7 +337,7 @@ def build_figure1() -> None:
     arr(155, 408, 155, 416, color=TEAL)
 
     rbox(222, 338, 244, 130, fill="#FFFFFF", edge=GRAY_LIGHT)
-    txt(344, 351, "Graph topology intervention (matched splits)", size=6.5, weight="bold", color=MUTED)
+    txt(344, 351, "Graph topology interventions (10 splits)", size=6.5, weight="bold", color=MUTED)
 
     rbox(229, 364, 73, 94, fill=BLUE_FILL, edge=BLUE_MID)
     txt(265.5, 379, "Real", size=6.8, weight="bold", color=BLUE)
@@ -600,7 +598,7 @@ def build_figure3() -> None:
 
     ax_d = fig.add_subplot(gs[1, 1])
     style_axes(ax_d, grid_axis="x")
-    ax_d.set_title("(d) Acceptance and implanted taxon recall", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=5)
+    ax_d.set_title("(d) Target criteria and implanted taxon recall", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=5)
     y_pos = np.arange(len(scens))[::-1]
     full_names = ["Null", "Batch-only", "Signal-only", "Reversing batch", "Column perm."]
     for y_i, (key, _, col) in zip(y_pos, scens):
@@ -613,7 +611,7 @@ def build_figure3() -> None:
         ax_d.text(10.2, y_i, f"{acc}/10", ha="left", va="center", fontsize=6.5, color=INK, zorder=4)
     ax_d.set_yticks(y_pos)
     ax_d.set_yticklabels(full_names, fontsize=6.5)
-    ax_d.set_xlabel("Accepted seeds (n = 10)")
+    ax_d.set_xlabel("Seeds meeting criteria (n = 10)")
     ax_d.set_xlim(0, 11.8)
     ax_d.set_xticks([0, 2, 4, 6, 8, 10])
     ax_d.set_ylim(-0.6, 4.6)
@@ -877,7 +875,7 @@ def build_figure5() -> None:
 
 
 # ===========================================================================
-# FIGURE 6 — Primary Scalar vs Matched +8D Taxon-Embedding Minibatch Topology
+# FIGURE 6 — Scalar-node vs +8D Taxon-Embedding GATv2 Topology
 # ===========================================================================
 def build_figure6() -> None:
     df_ci = pd.read_csv(GH_RESULTS / "comparisons/minibatch_topology_paired_ci.csv")
@@ -963,7 +961,7 @@ def build_figure6() -> None:
 
     ax_b = fig.add_subplot(gs_top[0, 1])
     style_axes(ax_b, grid_axis="y")
-    ax_b.set_title("(b) Split-level ΔAUROC (primary scalar GATv2)", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=6)
+    ax_b.set_title("(b) Split-level ΔAUROC (scalar-node GATv2)", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=6)
     ax_b.axhline(0.0, color=GRAY, lw=0.85, zorder=1)
     x_cats = [
         ("HMP2_to_PRISM", "rewired_ens5", "Forward\nRewired", BLUE),
@@ -988,8 +986,8 @@ def build_figure6() -> None:
     ax_b.set_xlim(-0.5, 3.5)
 
     top_handles = [
-        Line2D([0], [0], color=BLUE, lw=1.2, marker="o", ms=4.7, mfc=BLUE, label="Primary scalar-node GATv2"),
-        Line2D([0], [0], color=ORANGE, lw=1.2, marker="s", ms=4.5, mfc=ORANGE, label="Matched +8D taxon-embedding GATv2"),
+        Line2D([0], [0], color=BLUE, lw=1.2, marker="o", ms=4.7, mfc=BLUE, label="Scalar-node GATv2"),
+        Line2D([0], [0], color=ORANGE, lw=1.2, marker="s", ms=4.5, mfc=ORANGE, label="+8D taxon-embedding GATv2"),
         Line2D([0], [0], color=GRAY, lw=0, marker="o", ms=4.6, mfc="white", mec=INK, mew=1.1, label="Hollow: 95% CI crosses 0"),
     ]
     fig.legend(handles=top_handles, loc="upper center", bbox_to_anchor=(0.55, 0.985), ncol=3, fontsize=6.6, handletextpad=0.35, columnspacing=1.0)
@@ -1307,7 +1305,7 @@ def build_supp_figure5() -> None:
 
     ax_a = fig.add_subplot(gs[0, 0])
     style_axes(ax_a, grid_axis="x")
-    ax_a.set_title("(a) Scope, weight & Platt Brier sensitivity", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=22)
+    ax_a.set_title("(a) Split, weight & Platt Brier sensitivity", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=22)
     ax_a.axvline(0.0, color=GRAY, lw=0.85)
     b3_specs = [
         ("gatv2", "xgboost_80pct", "vs 80%-split XGBoost"),

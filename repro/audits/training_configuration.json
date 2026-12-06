@@ -68,9 +68,9 @@
       "feature_contract": 126,
       "n_source_splits": 10,
       "inner_selection_splits": 3,
-      "training_scope": "Source-only inner grid selection for each participant-grouped panel, followed by refit on all rows of that panel before locked target scoring.",
-      "final_refit_uses_all_source_rows": true,
-      "target_labels_used_for_selection_or_refitting": false,
+      "training_scope": "Source-only inner grid selection inside each participant-grouped 80% split, followed by fitting on all source rows before external target scoring.",
+      "final_fit_uses_all_source_rows": true,
+      "target_labels_used_for_selection_or_fitting": false,
       "candidate_grid": {
         "n_estimators": 300,
         "max_depth": [
@@ -98,6 +98,6 @@
     "direct_stratum_transfer_source": "results/comparisons/prism_direct_transfer_paired.csv"
   },
   "selection": {
-    "target_labels_used_for_refitting_or_selection": false
+    "target_labels_used_for_fitting_or_selection": false
   }
 }

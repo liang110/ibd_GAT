@@ -22,7 +22,7 @@ Brier decomposition (procedure_a - procedure_b): stage_A=+0.037988, stage_B=+0.0
 
 ## Reproduce real-study decompositions and synthetic truth tests directly
 
-De-identified sample-level external predictions across all five evaluated classifiers, both transfer directions and ten source splits (92,300 rows) are packaged in `results/predictions/external_predictions_5models.csv.gz` so all manuscript decompositions and 5,000-draw conditional 95% intervals can be reproduced directly without model retraining (both `HMP2_to_Franzosa` / `Franzosa_to_HMP2` and `HMP2_to_PRISM` / `PRISM_to_HMP2` direction names are accepted):
+De-identified sample-level external predictions across all five evaluated classifiers, both transfer directions and ten source splits (92,300 rows) are packaged in `results/predictions/external_predictions_5models.csv.gz` so all manuscript decompositions and 5,000-draw 95% confidence intervals can be reproduced directly without model retraining (both `HMP2_to_Franzosa` / `Franzosa_to_HMP2` and `HMP2_to_PRISM` / `PRISM_to_HMP2` direction names are accepted):
 
 ```bash
 python scripts/decompose_predictions.py --predictions results/predictions/external_predictions_5models.csv.gz --direction HMP2_to_Franzosa --candidate no_prior_gat --reference random_forest --mode auroc --bootstrap-draws 5000
@@ -34,7 +34,7 @@ python scripts/run_decomposition_validation.py --verify
 
 The [reproducibility guide](docs/reproducibility.md) documents downloading the public HMP2 and Franzosa releases, harmonizing the 126 shared candidate species, running the cross-cohort benchmark and sensitivity suite (`scripts/run_benchmark_suite.py`), regenerating all vector figures (`scripts/generate_all_figures.py` and `scripts/plot_target_decisions.py`), and running the target scorer or closed-form decomposition CLI on your own external predictions.
 
-To inspect the ten primary GATv2 versus random forest target comparisons (Table 4) and run the full verification and unit-test suite:
+To inspect the ten GATv2 versus random forest target comparisons (Table 4) and run the full verification and unit-test suite:
 
 ```bash
 python scripts/show_target_decisions.py
