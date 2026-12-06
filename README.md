@@ -32,7 +32,7 @@ python scripts/run_decomposition_validation.py --verify
 
 ## Reproduce full study tables, figures or evaluate custom predictions
 
-The [reproducibility guide](docs/reproducibility.md) documents downloading the public HMP2 and Franzosa releases, harmonizing the 126 shared candidate species, running the unified benchmark and sensitivity suite (`scripts/run_v7_unified_suite.py`), regenerating all vector figures (`scripts/generate_all_figures.py` and `scripts/plot_target_decisions.py`), and running the target scorer or closed-form decomposition CLI on your own external predictions.
+The [reproducibility guide](docs/reproducibility.md) documents downloading the public HMP2 and Franzosa releases, harmonizing the 126 shared candidate species, running the cross-cohort benchmark and sensitivity suite (`scripts/run_benchmark_suite.py`), regenerating all vector figures (`scripts/generate_all_figures.py` and `scripts/plot_target_decisions.py`), and running the target scorer or closed-form decomposition CLI on your own external predictions.
 
 To inspect the ten primary GATv2 versus random forest target comparisons (Table 4) and run the full verification and unit-test suite:
 

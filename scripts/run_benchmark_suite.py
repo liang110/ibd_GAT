@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""v7 Unified Single-Stream Benchmark, Calibration, Topology & Sensitivity Suite.
+"""Cross-Cohort Benchmark Single-Stream Benchmark, Calibration, Topology & Sensitivity Suite.
 
 Fine-grained 28-worker ProcessPoolExecutor across individual model/graph fits while
 keeping per-fit single-threaded CPU RNG streams (torch.set_num_threads(1), n_jobs=1,
@@ -775,7 +775,7 @@ def main() -> None:
         "torch_geometric": torch_geometric.__version__,
         "xgboost": xgboost.__version__,
     }
-    print(f"[v7 Suite] Starting with workers={args.workers} | Env: {json.dumps(env_info)}", flush=True)
+    print(f"[benchmark Suite] Starting with workers={args.workers} | Env: {json.dumps(env_info)}", flush=True)
 
     shared = load_shared_feature_list(args.contract_dir)
     hm_raw = pd.read_csv(args.contract_dir / "cohort_manifest_hmp2.csv")
@@ -910,7 +910,7 @@ def main() -> None:
                 recomp_diff_log.setdefault(f"{d_k}::{mk}", []).append(df_v)
             for mk, au_v in out["recomp_aurocs"].items():
                 recomp_auroc_log.setdefault(f"{d_k}::{mk}", []).append(au_v)
-    print(f"[v7 Wave 1] 20/20 primary+Platt splits finished at {time.time() - t0:.1f}s", flush=True)
+    print(f"[benchmark Wave 1] 20/20 primary+Platt splits finished at {time.time() - t0:.1f}s", flush=True)
 
     ledger_audit = {}
     for direction, tgt_m in [("HMP2_to_PRISM", pm), ("PRISM_to_HMP2", hm)]:
@@ -957,7 +957,7 @@ def main() -> None:
             elif cond == "rewired":
                 rew_collect.setdefault((d_k, sp, var), {})[r_idx] = (pr, res["swaps"])
             if done_i % 65 == 0 or done_i == len(w2_tasks):
-                print(f"[v7 Wave 2] {done_i}/{len(w2_tasks)} topology fits done at {time.time() - t0:.1f}s", flush=True)
+                print(f"[benchmark Wave 2] {done_i}/{len(w2_tasks)} topology fits done at {time.time() - t0:.1f}s", flush=True)
 
     b1_metric_rows = []
     for direction, tgt_m in [("HMP2_to_PRISM", pm), ("PRISM_to_HMP2", hm)]:
@@ -993,9 +993,9 @@ def main() -> None:
                         "brier": float(brier_score_loss(yt, p_vec)),
                     })
 
-    pd.DataFrame(b3_metric_rows).sort_values(["direction", "split", "model"]).to_csv(out_dir / "v7_unified_b3_metrics.csv", index=False)
-    pd.DataFrame(b1_metric_rows).sort_values(["direction", "split", "variant", "condition", "rewire_idx"]).to_csv(out_dir / "v7_minibatch_topology_metrics.csv", index=False)
-    pd.DataFrame(platt_audit_rows).sort_values(["direction", "split", "model"]).to_csv(out_dir / "v7_platt_slope_and_cal_audit.csv", index=False)
+    pd.DataFrame(b3_metric_rows).sort_values(["direction", "split", "model"]).to_csv(out_dir / "scope_weight_platt_metrics.csv", index=False)
+    pd.DataFrame(b1_metric_rows).sort_values(["direction", "split", "variant", "condition", "rewire_idx"]).to_csv(out_dir / "minibatch_topology_metrics.csv", index=False)
+    pd.DataFrame(platt_audit_rows).sort_values(["direction", "split", "model"]).to_csv(out_dir / "platt_slope_and_cal_audit.csv", index=False)
 
     b1_ci_rows = []
     b1_pairs = [
@@ -1016,7 +1016,7 @@ def main() -> None:
             res = paired_bootstrap_panel(y_sub, pids_sub, b1_preds[direction][cm][:, mask], b1_preds[direction][rm][:, mask], counts_m, u_pids, level=level)
             for metric, vals in res.items():
                 b1_ci_rows.append({"direction": direction, "stratum": stratum, "analysis_level": level, "candidate": cm, "reference": rm, "metric": metric, **vals})
-    pd.DataFrame(b1_ci_rows).to_csv(out_dir / "v7_minibatch_topology_paired_ci.csv", index=False)
+    pd.DataFrame(b1_ci_rows).to_csv(out_dir / "minibatch_topology_paired_ci.csv", index=False)
 
     b3_ci_rows = []
     b3_pairs = [
@@ -1046,7 +1046,7 @@ def main() -> None:
             res = paired_bootstrap_panel(y_sub, pids_sub, b3_preds[direction][cm][:, mask], b3_preds[direction][rm][:, mask], counts_m, u_pids, level=level)
             for metric, vals in res.items():
                 b3_ci_rows.append({"direction": direction, "stratum": stratum, "analysis_level": level, "candidate": cm, "reference": rm, "metric": metric, **vals})
-    pd.DataFrame(b3_ci_rows).to_csv(out_dir / "v7_unified_b3_paired_ci.csv", index=False)
+    pd.DataFrame(b3_ci_rows).to_csv(out_dir / "scope_weight_platt_paired_ci.csv", index=False)
 
     y_h = hm["outcome_ibd"].to_numpy(dtype=int)
     pids_h = hm["participant_id"].to_numpy()
@@ -1068,7 +1068,7 @@ def main() -> None:
         brier_two_stage_decomp(y_h, pids_h, u_h_pool, counts_h_pool, b3_preds["PRISM_to_HMP2"][cm], b3_preds["PRISM_to_HMP2"][rm], cm, rm)
         for cm, rm in brier_pairs
     ]
-    pd.DataFrame(brier_rows).to_csv(out_dir / "v7_unified_b3_brier_decomposition.csv", index=False)
+    pd.DataFrame(brier_rows).to_csv(out_dir / "scope_weight_platt_brier_decomposition.csv", index=False)
 
     # =========================================================================
     # WAVE 3: Combined 60 Update-Budget + Synonym/Eta Sensitivity Tasks (~55s!)
@@ -1104,7 +1104,7 @@ def main() -> None:
         })
     df_unmapped = pd.DataFrame(unmapped_rows)
     assert len(df_unmapped) == 75, f"Expected 75 unmapped Franzosa rows, got {len(df_unmapped)}"
-    df_unmapped.to_csv(out_dir / "v7_unmapped_franzosa_75_audit.csv", index=False)
+    df_unmapped.to_csv(out_dir / "franzosa_unmapped_taxa_audit.csv", index=False)
 
     cat_summary_rows = []
     for cat_k, grp in df_unmapped.groupby("category"):
@@ -1117,7 +1117,7 @@ def main() -> None:
             "sample_sum_iqr_high_pct": float(np.percentile(sample_sums, 75)),
             "sample_sum_mean_pct": float(np.mean(sample_sums)),
         })
-    pd.DataFrame(cat_summary_rows).to_csv(out_dir / "v7_unmapped_franzosa_category_summary.csv", index=False)
+    pd.DataFrame(cat_summary_rows).to_csv(out_dir / "franzosa_unmapped_category_summary.csv", index=False)
 
     h_tax_df = raw_h_num.copy()
     h_tax_df.index = [canonical_taxon(x) for x in h_tax_df.index]
@@ -1192,7 +1192,7 @@ def main() -> None:
             else:
                 for mk, pv in res["preds"].items():
                     sens_store[(res["label"], res["dir_s"])][mk][sp_i] = pv
-    print(f"[v7 Wave 3] 60/60 update-budget + sensitivity splits finished at {time.time() - t0:.1f}s", flush=True)
+    print(f"[benchmark Wave 3] 60/60 update-budget + sensitivity splits finished at {time.time() - t0:.1f}s", flush=True)
 
     y_pm = pm["outcome_ibd"].to_numpy(dtype=int)
     upd_metric_rows = []
@@ -1221,7 +1221,7 @@ def main() -> None:
             "average_precision": float(average_precision_score(p_agg["y"], p_agg["p"])),
             "brier": float(brier_score_loss(p_agg["y"], p_agg["p"])),
         })
-    pd.DataFrame(upd_metric_rows).to_csv(out_dir / "v7_update_budget_controls.csv", index=False)
+    pd.DataFrame(upd_metric_rows).to_csv(out_dir / "update_budget_controls.csv", index=False)
 
     upd_ci_rows = []
     for strat_lbl, sub_m, msk, u_p, cts_p in [
@@ -1254,7 +1254,7 @@ def main() -> None:
             res = paired_bootstrap_panel(y_h, pids_h, preds_rev_270, r_arr, counts_h_pool, u_h_pool, level=lvl)
             for metric, vals in res.items():
                 upd_ci_rows.append({"direction": "PRISM_to_HMP2_270ep_control", "stratum": "pooled", "analysis_level": lvl, "candidate": "gatv2_270ep_1620upd", "reference": r_nm, "metric": metric, **vals})
-    pd.DataFrame(upd_ci_rows).to_csv(out_dir / "v7_update_budget_paired_ci.csv", index=False)
+    pd.DataFrame(upd_ci_rows).to_csv(out_dir / "update_budget_paired_ci.csv", index=False)
 
     sens_rows = []
     for label, hx, hman, px, pman, _ in sens_configs:
@@ -1283,7 +1283,7 @@ def main() -> None:
                         "brier_ci_low": res["brier"]["ci_low"],
                         "brier_ci_high": res["brier"]["ci_high"],
                     })
-    pd.DataFrame(sens_rows).to_csv(out_dir / "v7_taxonomy_and_eta_sensitivity.csv", index=False)
+    pd.DataFrame(sens_rows).to_csv(out_dir / "taxonomy_and_eta_sensitivity.csv", index=False)
 
     # Cross-cohort HMP2 vs Franzosa Spearman top-8 graph Jaccard overlap + true top in-degree audit
     h_sets, p_sets, h_feats_list, p_feats_list = [], [], [], []
@@ -1340,7 +1340,7 @@ def main() -> None:
         "directed_jaccard_common_nodes_sd": float(np.std(j_dir_common, ddof=1)),
         "undirected_jaccard_common_nodes_mean": float(np.mean(j_und_common)),
         "undirected_jaccard_common_nodes_sd": float(np.std(j_und_common, ddof=1)),
-    }]).to_csv(out_dir / "v7_cross_cohort_graph_jaccard.csv", index=False)
+    }]).to_csv(out_dir / "cross_cohort_graph_jaccard.csv", index=False)
 
     indeg_rows = []
     for sp_name in shared:
@@ -1353,7 +1353,7 @@ def main() -> None:
             "franzosa_selected_splits": len(p_indeg_acc.get(sp_name, [])),
             "franzosa_mean_in_degree": float(np.mean(p_indeg_acc[sp_name])) if sp_name in p_indeg_acc else 0.0,
         })
-    pd.DataFrame(indeg_rows).sort_values("hmp2_mean_in_degree", ascending=False).to_csv(out_dir / "v7_species_indegree_audit.csv", index=False)
+    pd.DataFrame(indeg_rows).sort_values("hmp2_mean_in_degree", ascending=False).to_csv(out_dir / "species_indegree_audit.csv", index=False)
 
     # Medication Summary + Antibiotic-Free Target Panel + Adult-minus-Paed CI
     meta_h = pd.read_csv(args.legacy_root / "hmp2_metadata_2018-08-20.csv", low_memory=False)
@@ -1400,7 +1400,7 @@ def main() -> None:
             "immunosuppressant_yes": int((sub_df["imm_ever"] == "Yes").sum()), "immunosuppressant_known": len(sub_df),
             "immunosuppressant_pct_of_known": float((sub_df["imm_ever"] == "Yes").mean() * 100.0),
         })
-    pd.DataFrame(med_summary_rows).to_csv(out_dir / "v7_medication_summary.csv", index=False)
+    pd.DataFrame(med_summary_rows).to_csv(out_dir / "medication_summary.csv", index=False)
 
     abx_ci_rows = []
     msk_p_noabx = (pm_med["antibiotic"] == "No").to_numpy()
@@ -1419,7 +1419,7 @@ def main() -> None:
             res = paired_bootstrap_panel(hm_noabx["outcome_ibd"].to_numpy(dtype=int), hm_noabx["participant_id"].to_numpy(), b3_preds["PRISM_to_HMP2"]["gatv2"][:, msk_h_noabx], b3_preds["PRISM_to_HMP2"][rm][:, msk_h_noabx], cts_h_na, up_h_na, level=lvl)
             for metric, vals in res.items():
                 abx_ci_rows.append({"panel": "HMP2_antibiotic_free", "analysis_level": lvl, "n_records": len(hm_noabx), "n_participants": int(hm_noabx["participant_id"].nunique()), "candidate": "gatv2", "reference": rm, "metric": metric, **vals})
-    pd.DataFrame(abx_ci_rows).to_csv(out_dir / "v7_antibiotic_free_paired_ci.csv", index=False)
+    pd.DataFrame(abx_ci_rows).to_csv(out_dir / "antibiotic_free_paired_ci.csv", index=False)
 
     part_age = (
         meta_h[["Participant ID", "consent_age"]].assign(consent_age=lambda d: pd.to_numeric(d["consent_age"], errors="coerce"))
@@ -1470,7 +1470,7 @@ def main() -> None:
                 "ci_low": float(np.quantile(gap_dr, 0.025)),
                 "ci_high": float(np.quantile(gap_dr, 0.975)),
             })
-    pd.DataFrame(age_gap_rows).to_csv(out_dir / "v7_hmp2_adult_minus_paed_ci.csv", index=False)
+    pd.DataFrame(age_gap_rows).to_csv(out_dir / "hmp2_adult_minus_paed_ci.csv", index=False)
 
     manifest_out = {
         "status": "PASS",
@@ -1486,8 +1486,8 @@ def main() -> None:
             "franzosa_eta_ge_50_records": len(pm_eta50),
         },
     }
-    (out_dir / "v7_unified_manifest.json").write_text(json.dumps(manifest_out, indent=2), encoding="utf-8")
-    print("[v7 Suite] COMPLETE:", json.dumps(manifest_out, indent=2), flush=True)
+    (out_dir / "benchmark_suite_manifest.json").write_text(json.dumps(manifest_out, indent=2), encoding="utf-8")
+    print("[benchmark Suite] COMPLETE:", json.dumps(manifest_out, indent=2), flush=True)
 
 
 if __name__ == "__main__":

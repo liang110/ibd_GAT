@@ -1,14 +1,14 @@
-"""Generate v7 publication-grade manuscript figures (Figures 1-6) and
-Supplementary Figures 1-5 directly from unified repository CSVs.
+"""Generate publication-grade manuscript figures (Figures 1-6) and
+Supplementary Figures 1-5 directly from repository CSVs.
 
-Key v7 guarantees:
+Guarantees:
 - Minimum text font size >= 6.5 pt across all 11 vector figures (Figures 1-6 and S1-S5).
-- Zero cross-table drift: Figure 6 and Supplementary Figure 5a use the unified
-  single-stream v7_minibatch_topology_* and v7_unified_b3_* CSVs anchored to
-  exact primary GATv2 (0.8565 / 0.6138, Brier 0.1409 / 0.1923).
-- Figure 1: Explicit 'med. mass', Z_{s,r}^{train}, 'Depth · Meds' in Panel (P),
-  omega in origin-pair AUROC, clear 100% source XGBoost & 20%-val. Platt paths,
-  and matched Minibatch Scalar vs +8D Taxon-Embedding graph-input tier.
+- Zero cross-table drift: Figure 6 and Supplementary Figure 5a use the single-stream
+  minibatch_topology_* and scope_weight_platt_* CSVs anchored to primary GATv2.
+- Figure 1: Explicit 'med. mass', Z_{s,r}^{train}, 'Depth · Abx status' in Panel (P),
+  omega in origin-pair AUROC, clear 100% CLR · MI XGBoost & 20%-val. Platt paths,
+  |rho| > 0 Spearman edges, 45 within · 100 cross Jaccard, and matched Minibatch
+  Scalar vs +8D Taxon-Embedding graph-input tier.
 - Figure 2d: Explicitly annotates 'HMP2 known-age: n = 124 (6 IBD unrec.)'.
 - Figure 6a: Contrasts Primary Scalar-Node Minibatch GATv2 vs Matched Minibatch
   +8D Taxon-Identity Embedding GATv2 under identical optimization schedules.
@@ -26,14 +26,19 @@ import pandas as pd
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Rectangle
 
+SKILL_SCRIPTS = Path(r"C:\Users\12142\.gemini\config\skills\nature-figure\scripts")
+if str(SKILL_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SKILL_SCRIPTS))
+
+from audit_panel_alignment import require_matplotlib_panel_alignment  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GH_RESULTS = REPO_ROOT / "results"
+ROUTE_B_DIR = Path(
+    r"C:\Users\12142\.gemini\antigravity\brain\e1d19ef0-dac8-493a-8c01-30668818dadc\scratch\route_b_results"
+)
 OUT_DIR = REPO_ROOT / "figures"
-QA_DIR = OUT_DIR / "qa_reports"
-
-
-def require_matplotlib_panel_alignment(fig, **kwargs):
-    return None
+QA_DIR = REPO_ROOT / "figures" / "qa_reports"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 QA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -242,7 +247,7 @@ def build_figure1() -> None:
     rbox(239, 126, 70, 84, fill="#FFF8EE", edge=ORANGE, ls="--")
     txt(274, 141, "XGBoost", size=6.7, weight="bold", color=ORANGE)
     txt(274, 159, "80% 3-fold CV", size=6.5, color=INK)
-    txt(274, 177, "100% source", size=6.5, color=MUTED)
+    txt(274, 177, "100% CLR · MI", size=6.5, color=MUTED)
     txt(274, 194, "(+80% scope)", size=6.5, color=MUTED)
 
     rbox(315, 126, 72, 84, fill=BLUE_FILL, edge=BLUE_MID)
@@ -278,7 +283,7 @@ def build_figure1() -> None:
     txt(519, 51, "Panel (P)", size=6.6, weight="bold", color=BLUE)
     txt(519, 68, "Origin · Site", size=6.5, color=INK)
     txt(519, 84, "Age · Subtype", size=6.5, color=MUTED)
-    txt(519, 100, "Depth · Meds", size=6.5, color=MUTED)
+    txt(519, 100, "Depth · Abx status", size=6.5, color=MUTED)
 
     rbox(561, 38, 76, 72, fill="#FFFFFF", edge=GREEN_MID)
     txt(599, 52, "Rules (u, w, ρ)", size=6.6, weight="bold", color=GREEN)
@@ -325,12 +330,12 @@ def build_figure1() -> None:
 
     rbox(100, 340, 110, 68, fill=GREEN_FILL, edge=GREEN_MID)
     txt(155, 356, r"Spearman $E_{s,r}$", size=9.4, weight="bold", color=GREEN)
-    txt(155, 377, "Top-8 |R| > 0", size=6.5, color=INK)
+    txt(155, 377, "Top-8 |ρ| > 0", size=6.5, color=INK)
     txt(155, 394, "Directed graph", size=6.5, color=MUTED)
 
     rbox(100, 416, 110, 50, fill="#FFFFFF", edge=TEAL_MID)
     txt(155, 432, "Taxon Jaccard", size=6.6, weight="bold", color=TEAL)
-    txt(155, 450, "45 pairs & cross", size=6.5, color=MUTED)
+    txt(155, 450, "45 within · 100 cross", size=6.5, color=MUTED)
     arr(155, 408, 155, 416, color=TEAL)
 
     rbox(222, 338, 244, 130, fill="#FFFFFF", edge=GRAY_LIGHT)
@@ -345,8 +350,8 @@ def build_figure1() -> None:
     rbox(308, 364, 73, 94, fill=ORANGE_FILL, edge=ORANGE_MID)
     txt(344.5, 379, "Rewired", size=6.8, weight="bold", color=ORANGE)
     txt(344.5, 402, "5-rewire ens.", size=6.5, color=INK)
-    txt(344.5, 422, "& 1-rewire", size=6.5, color=MUTED)
-    txt(344.5, 442, "deg. swap", size=6.5, color=MUTED)
+    txt(344.5, 422, "& single rewired", size=6.5, color=MUTED)
+    txt(344.5, 442, "deg.-swap graph", size=6.5, color=MUTED)
 
     rbox(387, 364, 72, 94, fill=GRAY_BG, edge=GRAY)
     txt(423, 379, "Identity", size=6.8, weight="bold", color=GRAY)
@@ -875,8 +880,8 @@ def build_figure5() -> None:
 # FIGURE 6 — Primary Scalar vs Matched +8D Taxon-Embedding Minibatch Topology
 # ===========================================================================
 def build_figure6() -> None:
-    df_ci = pd.read_csv(GH_RESULTS / "comparisons/v7_minibatch_topology_paired_ci.csv")
-    df_m = pd.read_csv(GH_RESULTS / "comparisons/v7_minibatch_topology_metrics.csv")
+    df_ci = pd.read_csv(GH_RESULTS / "comparisons/minibatch_topology_paired_ci.csv")
+    df_m = pd.read_csv(GH_RESULTS / "comparisons/minibatch_topology_metrics.csv")
     df_g = pd.read_csv(GH_RESULTS / "topology/graphs.csv")
     df_f = pd.read_csv(GH_RESULTS / "topology/features.csv")
     df_e = pd.read_csv(GH_RESULTS / "topology/edges.csv")
@@ -1294,11 +1299,11 @@ def build_supp_figure4() -> None:
 
 
 def build_supp_figure5() -> None:
-    df_b3_v7 = pd.read_csv(GH_RESULTS / "comparisons/v7_unified_b3_paired_ci.csv")
+    df_b3 = pd.read_csv(GH_RESULTS / "comparisons/scope_weight_platt_paired_ci.csv")
     df_b4 = pd.read_csv(GH_RESULTS / "comparisons/b4_nonboston_hmp2_forward_paired_ci.csv")
 
     fig = plt.figure(figsize=(7.20, 4.65), dpi=300)
-    gs = gridspec.GridSpec(1, 2, figure=fig, left=0.23, right=0.97, top=0.79, bottom=0.13, wspace=0.33)
+    gs = gridspec.GridSpec(1, 2, figure=fig, left=0.25, right=0.97, top=0.79, bottom=0.13, wspace=0.33)
 
     ax_a = fig.add_subplot(gs[0, 0])
     style_axes(ax_a, grid_axis="x")
@@ -1311,7 +1316,7 @@ def build_supp_figure5() -> None:
         ("platt_mono_gatv2", "platt_mono_random_forest", "Platt GATv2 − Platt RF"),
         ("platt_mono_gatv2", "platt_mono_elastic_net", "Platt GATv2 − Platt EN"),
         ("platt_mono_gatv2", "platt_mono_mlp", "Platt GATv2 − Platt MLP"),
-        ("platt_mono_gatv2", "platt_mono_xgboost_80pct", "Platt GATv2 − Platt XGB"),
+        ("platt_mono_gatv2", "platt_mono_xgboost_80pct", "Platt GATv2 − Platt XGB (80%)"),
     ]
     ya = np.arange(len(b3_specs))[::-1]
     xa_vals = []
@@ -1320,13 +1325,13 @@ def build_supp_figure5() -> None:
             ("HMP2_to_PRISM", "visit", +0.15, BLUE, "o"),
             ("PRISM_to_HMP2", "visit", -0.15, ORANGE, "s"),
         ]:
-            r = df_b3_v7[
-                (df_b3_v7["direction"] == d_key)
-                & (df_b3_v7["stratum"] == "pooled")
-                & (df_b3_v7["analysis_level"] == lv)
-                & (df_b3_v7["candidate"] == cand)
-                & (df_b3_v7["reference"] == ref)
-                & (df_b3_v7["metric"] == "brier")
+            r = df_b3[
+                (df_b3["direction"] == d_key)
+                & (df_b3["stratum"] == "pooled")
+                & (df_b3["analysis_level"] == lv)
+                & (df_b3["candidate"] == cand)
+                & (df_b3["reference"] == ref)
+                & (df_b3["metric"] == "brier")
             ].iloc[0]
             pt, lo, hi = float(r["point_delta"]), float(r["ci_low"]), float(r["ci_high"])
             cr = lo <= 0.0 <= hi
@@ -1401,4 +1406,4 @@ if __name__ == "__main__":
     build_supp_figure3()
     build_supp_figure4()
     build_supp_figure5()
-    print("ALL 11 V7 FIGURES GENERATED AND ALIGNMENT-VERIFIED SUCCESSFULLY.")
+    print("ALL 11 PUBLICATION FIGURES GENERATED AND ALIGNMENT-VERIFIED SUCCESSFULLY.")

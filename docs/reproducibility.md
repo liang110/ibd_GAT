@@ -19,17 +19,17 @@ python scripts/prepare_published_profiles.py --input-dir provider_files --output
 
 Choose a new output directory. The importer writes the sample manifests and abundance matrices and checks their sample-keyed values against the ordered 126-taxon panel. HMP2 contributes 1,626 eligible profiles from 130 participants after exclusion of 12 profiles with zero mass over the shared species. Franzosa contributes one profile per participant from 155 PRISM discovery participants and 65 Netherlands validation participants. To verify the 1,595 published depth-qualified IDs, add `--published-dysbiosis-ids provider_files/dysbiosis_scores.tsv`.
 
-## Fit the source models and unified sensitivity suites
+## Fit the source models and sensitivity suites
 
 Install PyTorch, PyTorch Geometric and XGBoost (`torch==2.6.0`, `torch-geometric==2.6.1` and `xgboost==2.1.4` in [requirements-reproducibility.txt](../requirements-reproducibility.txt)).
 
 ```bash
 python -m pip install -e ".[model]"
 python scripts/run_no_prior_gat_transfer.py --contract-dir prepared/contract --prepared-dir prepared --output-dir run_primary --topology spearman --n-splits 10
-python scripts/run_v7_unified_suite.py --provider-dir provider_files --prepared-dir prepared --output-dir run_v7_unified --workers 28
+python scripts/run_benchmark_suite.py --provider-dir provider_files --prepared-dir prepared --output-dir run_benchmark_suite --workers 28
 ```
 
-`run_no_prior_gat_transfer.py` fits primary minibatch GATv2, elastic net and random forest across ten participant-grouped source splits (also supporting `--topology shuffled` degree-preserving double-edge swaps and `--topology identity` self-loop graphs). `run_v7_unified_suite.py` reproduces the 92,300-row primary ledger alongside unified 80%-split XGBoost, unweighted EN/RF, 20%-validation Platt slope and `StratifiedGroupKFold` diagnostics, scalar versus `+8D` taxon-embedding minibatch topology interventions, HMP2 single-baseline-visit (`160` vs `1,600` updates) and Franzosa `270`-epoch (`1,620` updates) controls, 75-row unmapped Franzosa taxonomic audits, `136`-species homotypic-synonym and dual-cohort `eta_i >= 50%` retraining, medication/antibiotic-free sensitivity, and cross-cohort graph Jaccard overlap. [Training configurations](../repro/audits/training_configuration.json) · [Topology settings](../results/topology/training.json)
+`run_no_prior_gat_transfer.py` fits primary minibatch GATv2, elastic net and random forest across ten participant-grouped source splits (also supporting `--topology shuffled` degree-preserving double-edge swaps and `--topology identity` self-loop graphs). `run_benchmark_suite.py` reproduces the 92,300-row primary ledger alongside 80%-split XGBoost, unweighted EN/RF, 20%-validation Platt slope and `StratifiedGroupKFold` diagnostics, scalar versus `+8D` taxon-embedding minibatch topology interventions, HMP2 single-baseline-visit (`160` vs `1,600` updates) and Franzosa `270`-epoch (`1,620` updates) controls, 75-row unmapped Franzosa taxonomic audits, `136`-species homotypic-synonym and dual-cohort `eta_i >= 50%` retraining, medication/antibiotic-unexposed sensitivity, and cross-cohort graph Jaccard overlap. [Training configurations](../repro/audits/training_configuration.json) · [Topology settings](../results/topology/training.json)
 
 ## Reproduce synthetic known-truth validation and manuscript figures
 
