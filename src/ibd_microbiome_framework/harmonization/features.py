@@ -9,10 +9,8 @@ from typing import Optional
 FORBIDDEN_CLINICAL_FEATURES = {
     "age",
     "age years",
-    "age_years",
     "age at sampling",
     "fecal.calprotectin",
-    "fecal_calprotectin",
     "fecal calprotectin",
     "fcp",
     "fecal calprotectin concentration",
@@ -21,9 +19,7 @@ FORBIDDEN_CLINICAL_FEATURES = {
     "label",
     "target",
     "participant id",
-    "sample_id",
     "sample id",
-    "participant id",
     "participant",
     "antibiotic",
     "antibiotics",
@@ -34,6 +30,16 @@ FORBIDDEN_CLINICAL_FEATURES = {
     "immunosuppressant",
     "mesalamine",
     "sra metagenome name",
+    "bmi",
+    "sex",
+    "gender",
+    "crp",
+    "smoking",
+    "site",
+    "site name",
+    "country",
+    "origin",
+    "cohort",
 }
 
 
@@ -46,15 +52,26 @@ def normalize_text(value: object) -> str:
 
 
 def canonical_taxon(value: object) -> Optional[str]:
-    """Return a conservative species label or None for non-taxon/ambiguous rows."""
-    # Strip MetaPhlAn rank prefixes before converting underscores to spaces.
-    text = str(value).strip().lower()
-    text = re.sub(r"(^|\|)[kpcofgs]__", r"\1", text)
-    text = normalize_text(text)
-    text = text.replace("unclassified", "").strip()
-    if not text or text in {"feature", "species", "metabolite"}:
+    """Return a conservative species-level binomial label or None for non-species rows."""
+    raw = str(value).strip()
+    if not raw:
         return None
-    if is_forbidden_feature(text):
+    if "|" in raw:
+        species_parts = [part.strip() for part in raw.split("|") if part.strip().lower().startswith("s__")]
+        if len(species_parts) != 1:
+            return None
+        raw = species_parts[0]
+    lower_raw = raw.lower()
+    if re.match(r"^[kpcofg]__", lower_raw):
+        return None
+    text = re.sub(r"^s__", "", lower_raw)
+    text = normalize_text(text)
+    tokens = text.split()
+    if len(tokens) < 2 or "unclassified" in tokens:
+        return None
+    if not re.match(r"^\[?[a-z]", tokens[0]):
+        return None
+    if text in {"feature", "species", "metabolite"} or is_forbidden_feature(text):
         return None
     return text
 

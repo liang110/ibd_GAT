@@ -25,3 +25,11 @@ def test_transform_fails_when_a_fitted_feature_is_absent():
     fitted = CLRFeaturePipeline(min_prevalence=0.25, top_k=2, random_state=1).fit(train, [0, 1, 0, 1])
     with pytest.raises(ValueError, match="lacks"):
         fitted.transform(pd.DataFrame({"a": [0.2, 0.0]}))
+
+
+def test_transform_allows_zero_fill_when_explicitly_enabled():
+    train = pd.DataFrame({"a": [0.7, 0.1, 0.6, 0.0], "b": [0.3, 0.9, 0.4, 1.0]})
+    fitted = CLRFeaturePipeline(min_prevalence=0.25, top_k=2, random_state=1).fit(train, [0, 1, 0, 1])
+    out = fitted.transform(pd.DataFrame({"a": [1.0, 0.5]}), allow_missing_features=True)
+    assert list(out.columns) == fitted.selected_features_
+    assert out.shape == (2, 2)

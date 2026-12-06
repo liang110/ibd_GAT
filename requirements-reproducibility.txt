@@ -1,5 +1,11 @@
-numpy==1.26.4
-pandas==2.2.0
-scikit-learn==1.5.1
-scipy==1.16.3
-PyYAML==6.0.1
+# Exact canonical benchmark environment (Python 3.9.23, ckd_env on Linux x86_64)
+numpy==2.0.2
+pandas==2.3.1
+scikit-learn==1.6.1
+scipy==1.13.1
+torch==2.6.0
+torch-geometric==2.6.1
+xgboost==2.1.4
+PyYAML>=6.0.1
+matplotlib>=3.8.0
+openpyxl>=3.1.0

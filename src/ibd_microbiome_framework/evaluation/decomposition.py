@@ -412,10 +412,6 @@ def bootstrap_pooled_auroc_decomposition(
         w = counts[row_cluster]
         if np.unique(ys[w > 0]).size < 2:
             continue
-        if any(len(idx_by_group[(g, 1)]) > 0 and w[idx_by_group[(g, 1)]].sum() <= 0 for g, _ in active_pairs):
-            continue
-        if any(len(idx_by_group[(gc, 0)]) > 0 and w[idx_by_group[(gc, 0)]].sum() <= 0 for _, gc in active_pairs):
-            continue
         draws.append(w)
     if len(draws) != n_bootstrap:
         raise RuntimeError(f"Only {len(draws)}/{n_bootstrap} valid bootstrap draws obtained for AUROC decomposition.")
@@ -423,6 +419,7 @@ def bootstrap_pooled_auroc_decomposition(
 
     fit_keys = sorted(fits.keys())
     d_pair_draws: dict[tuple[str, str], np.ndarray] = {}
+    d_pair_draws_zero: dict[tuple[str, str], np.ndarray] = {}
     n_pair_draws: dict[tuple[str, str], np.ndarray] = {}
     for g, gc in active_pairs:
         ic = idx_by_group[(g, 1)]
@@ -430,6 +427,7 @@ def bootstrap_pooled_auroc_decomposition(
         wc = w_mat[:, ic]
         w0 = w_mat[:, i0]
         den = wc.sum(axis=1) * w0.sum(axis=1)
+        safe_den = np.where(den > 0.0, den, 1.0)
         n_pair_draws[(g, gc)] = den
         split_deltas = []
         for fk in fit_keys:
@@ -440,13 +438,18 @@ def bootstrap_pooled_auroc_decomposition(
             pr_ctrl = np.asarray([panel[ordered_sids[i]][reference] for i in i0], dtype=float)
             phi_c = np.where(pc_case[:, None] > pc_ctrl[None, :], 1.0, np.where(pc_case[:, None] == pc_ctrl[None, :], 0.5, 0.0))
             phi_r = np.where(pr_case[:, None] > pr_ctrl[None, :], 1.0, np.where(pr_case[:, None] == pr_ctrl[None, :], 0.5, 0.0))
-            auc_c = np.einsum("bi,ij,bj->b", wc, phi_c, w0, optimize=True) / den
-            auc_r = np.einsum("bi,ij,bj->b", wc, phi_r, w0, optimize=True) / den
+            auc_c = np.einsum("bi,ij,bj->b", wc, phi_c, w0, optimize=True) / safe_den
+            auc_r = np.einsum("bi,ij,bj->b", wc, phi_r, w0, optimize=True) / safe_den
             split_deltas.append(auc_c - auc_r)
-        d_pair_draws[(g, gc)] = np.mean(np.stack(split_deltas, axis=0), axis=0)
+        mean_d = np.mean(np.stack(split_deltas, axis=0), axis=0)
+        d_pair_draws_zero[(g, gc)] = np.where(den > 0.0, mean_d, 0.0)
+        d_pair_draws[(g, gc)] = np.where(den > 0.0, mean_d, np.nan)
 
     tot_pairs_dr = sum(n_pair_draws.values())
-    w_delta_draws = {k: (n_pair_draws[k] / tot_pairs_dr) * d_pair_draws[k] for k in active_pairs}
+    w_delta_draws = {
+        k: np.where(n_pair_draws[k] > 0.0, (n_pair_draws[k] / tot_pairs_dr) * d_pair_draws_zero[k], 0.0)
+        for k in active_pairs
+    }
     d_pooled_dr = sum(w_delta_draws.values())
     within_keys = [k for k in active_pairs if k[0] == k[1]]
     cross_keys = [k for k in active_pairs if k[0] != k[1]]
@@ -454,18 +457,24 @@ def bootstrap_pooled_auroc_decomposition(
     cross_contrib_dr = sum(w_delta_draws[k] for k in cross_keys) if cross_keys else np.zeros(n_bootstrap)
     if within_keys:
         within_pairs_dr = sum(n_pair_draws[k] for k in within_keys)
-        d_within_dr = sum(n_pair_draws[k] * d_pair_draws[k] for k in within_keys) / within_pairs_dr
+        within_num_dr = sum(n_pair_draws[k] * d_pair_draws_zero[k] for k in within_keys)
+        safe_within_den = np.where(within_pairs_dr > 0.0, within_pairs_dr, 1.0)
+        d_within_dr = np.where(within_pairs_dr > 0.0, within_num_dr / safe_within_den, np.nan)
         d_shift_dr = d_pooled_dr - d_within_dr
     else:
         d_within_dr = np.full(n_bootstrap, np.nan)
         d_shift_dr = np.full(n_bootstrap, np.nan)
 
     def _ci(arr: np.ndarray) -> tuple[float, float]:
-        return float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))
+        valid = arr[~np.isnan(arr)]
+        if valid.size == 0:
+            return float("nan"), float("nan")
+        return float(np.quantile(valid, 0.025)), float(np.quantile(valid, 0.975))
 
     return {
         **point,
         "n_bootstrap": n_bootstrap,
+        "n_valid_within_draws": int(np.sum(~np.isnan(d_within_dr))) if within_keys else 0,
         "delta_pooled_ci": _ci(d_pooled_dr),
         "delta_within_ci": _ci(d_within_dr) if within_keys else (float("nan"), float("nan")),
         "pooled_minus_within": point["delta_pooled"] - point["delta_within"],

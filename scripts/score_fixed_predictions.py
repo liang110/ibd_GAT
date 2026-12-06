@@ -13,6 +13,10 @@ import pandas as pd
 PREDICTION_COLUMNS = ["direction", "split", "model", "sample_id", "participant_id", "outcome", "probability"]
 TARGET_COLUMNS = ["direction", "sample_id", "participant_id", "outcome", "origin"]
 METRICS = ("roc_auc", "average_precision", "brier")
+DIRECTION_ALIASES = {
+    "HMP2_to_Franzosa": "HMP2_to_PRISM",
+    "Franzosa_to_HMP2": "PRISM_to_HMP2",
+}
 
 
 def read_columns(path, columns):
@@ -237,8 +241,11 @@ def main():
         else read_columns(args.target_manifest, TARGET_COLUMNS)
     )
     if args.direction:
-        frame = frame.loc[frame.direction.eq(args.direction)]
-        manifest = manifest.loc[manifest.direction.eq(args.direction)]
+        resolved_dir = DIRECTION_ALIASES.get(args.direction, args.direction)
+        frame["direction"] = frame["direction"].replace(DIRECTION_ALIASES)
+        manifest["direction"] = manifest["direction"].replace(DIRECTION_ALIASES)
+        frame = frame.loc[frame.direction.eq(resolved_dir)]
+        manifest = manifest.loc[manifest.direction.eq(resolved_dir)]
     if manifest.empty or set(frame.direction) != set(manifest.direction):
         parser.error("Prediction and manifest directions must match")
     results = []

@@ -1,0 +1,84 @@
+{
+  "status": "PASS",
+  "elapsed_seconds": 1599.03,
+  "environment": {
+    "python": "3.9.23",
+    "numpy": "2.0.2",
+    "pandas": "2.3.1",
+    "scikit_learn": "1.6.1",
+    "scipy": "1.13.1",
+    "torch": "2.6.0+cu118",
+    "torch_geometric": "2.6.1",
+    "xgboost": "2.1.4"
+  },
+  "ledger_audit": {
+    "HMP2_to_PRISM::gatv2": {
+      "max_prob_abs_diff": 0.01063072684177857,
+      "frozen_auroc_mean": 0.8565439895470384,
+      "recomp_auroc_mean": 0.856522212543554,
+      "mean_auroc_abs_diff": 2.1777003484380053e-05
+    },
+    "HMP2_to_PRISM::elastic_net": {
+      "max_prob_abs_diff": 4.999473057765158e-11,
+      "frozen_auroc_mean": 0.7136868466898955,
+      "recomp_auroc_mean": 0.7136868466898955,
+      "mean_auroc_abs_diff": 0.0
+    },
+    "HMP2_to_PRISM::random_forest": {
+      "max_prob_abs_diff": 4.999678449024714e-11,
+      "frozen_auroc_mean": 0.7572190766550523,
+      "recomp_auroc_mean": 0.7572190766550522,
+      "mean_auroc_abs_diff": 1.1102230246251565e-16
+    },
+    "HMP2_to_PRISM::mlp": {
+      "max_prob_abs_diff": 4.994604729802177e-11,
+      "frozen_auroc_mean": 0.7664906358885016,
+      "recomp_auroc_mean": 0.7664960801393729,
+      "mean_auroc_abs_diff": 5.444250871233791e-06
+    },
+    "HMP2_to_PRISM::xgboost_full": {
+      "max_prob_abs_diff": 4.996947300384136e-11,
+      "frozen_auroc_mean": 0.6989547038327526,
+      "recomp_auroc_mean": 0.6989547038327525,
+      "mean_auroc_abs_diff": 1.1102230246251565e-16
+    },
+    "PRISM_to_HMP2::gatv2": {
+      "max_prob_abs_diff": 6.890293043215756e-05,
+      "frozen_auroc_mean": 0.6137721129825205,
+      "recomp_auroc_mean": 0.6137791446033287,
+      "mean_auroc_abs_diff": 7.031620808173322e-06
+    },
+    "PRISM_to_HMP2::elastic_net": {
+      "max_prob_abs_diff": 4.999767266866684e-11,
+      "frozen_auroc_mean": 0.6659725219884642,
+      "recomp_auroc_mean": 0.6659726196498643,
+      "mean_auroc_abs_diff": 9.766140007805291e-08
+    },
+    "PRISM_to_HMP2::random_forest": {
+      "max_prob_abs_diff": 4.9993231776568336e-11,
+      "frozen_auroc_mean": 0.6973151904494964,
+      "recomp_auroc_mean": 0.6973186085985004,
+      "mean_auroc_abs_diff": 3.418149003953097e-06
+    },
+    "PRISM_to_HMP2::mlp": {
+      "max_prob_abs_diff": 5.000000413701855e-11,
+      "frozen_auroc_mean": 0.6793912960253764,
+      "recomp_auroc_mean": 0.6793912960253764,
+      "mean_auroc_abs_diff": 0.0
+    },
+    "PRISM_to_HMP2::xgboost_full": {
+      "max_prob_abs_diff": 5.000000413701855e-11,
+      "frozen_auroc_mean": 0.7028350127838773,
+      "recomp_auroc_mean": 0.7028350127838772,
+      "mean_auroc_abs_diff": 1.1102230246251565e-16
+    }
+  },
+  "eta_126_vs_136_medians": {
+    "hmp2_126_median": 0.9390945091327485,
+    "hmp2_136_median": 0.9410879058822084,
+    "franzosa_126_median": 0.8176846916978423,
+    "franzosa_136_median": 0.8477233917601152,
+    "hmp2_eta_ge_50_records": 1609,
+    "franzosa_eta_ge_50_records": 215
+  }
+}

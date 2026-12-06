@@ -22,6 +22,18 @@ from ibd_microbiome_framework.evaluation.decomposition import (  # noqa: E402
 )
 
 
+DIRECTION_ALIASES = {
+    "HMP2_to_Franzosa": "HMP2_to_PRISM",
+    "Franzosa_to_HMP2": "PRISM_to_HMP2",
+}
+
+
+def _canonical_direction(direction: str | None) -> str | None:
+    if direction is None:
+        return None
+    return DIRECTION_ALIASES.get(direction, direction)
+
+
 def _read_csv(path: Path) -> list[dict[str, str]]:
     if path.suffix.lower() == ".gz":
         with gzip.open(path, "rt", encoding="utf-8-sig", newline="") as handle:
@@ -160,10 +172,11 @@ def main() -> None:
     if not args.predictions:
         parser.error("--predictions is required unless --self-test is passed.")
 
+    resolved_dir = _canonical_direction(args.direction)
     rows, expected_samples = _load_rows(
-        args.predictions, args.target_manifest, args.direction, args.candidate, args.reference
+        args.predictions, args.target_manifest, resolved_dir, args.candidate, args.reference
     )
-    seed_tag = f"{args.direction}|pooled|visit" if args.direction and args.seed == 20261112 else None
+    seed_tag = f"{resolved_dir}|pooled|visit" if resolved_dir and args.seed == 20261112 else None
 
     if args.mode in ("auroc", "both"):
         if args.bootstrap_draws > 0:

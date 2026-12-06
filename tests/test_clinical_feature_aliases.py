@@ -48,3 +48,15 @@ def test_registry_and_matrix_loader_exclude_aliases(tmp_path: Path):
     assert set(matrix.columns) == set(shared)
     assert matrix.shape == (1, 2)
     assert matrix.sum(axis=1).iloc[0] == pytest.approx(1)
+
+
+@pytest.mark.parametrize("non_species", [
+    "k__Bacteria|p__Bacteroidetes|g__Bacteroides",
+    "Bacteroides_unclassified",
+    "g__Faecalibacterium",
+    "hemoglobin",
+    "bmi",
+    "participant_id",
+])
+def test_non_species_lineages_and_unclassified_bins_are_rejected(non_species):
+    assert canonical_taxon(non_species) is None

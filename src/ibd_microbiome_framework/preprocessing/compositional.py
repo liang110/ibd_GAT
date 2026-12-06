@@ -31,11 +31,13 @@ class CLRFeaturePipeline:
         top_k: int = 100,
         random_state: int = 42,
         feature_cap: int | None = None,
+        allow_missing_features: bool = False,
     ):
         self.min_prevalence = min_prevalence
         self.top_k = top_k
         self.random_state = random_state
         self.feature_cap = feature_cap
+        self.allow_missing_features = allow_missing_features
 
     def fit(self, x_train: pd.DataFrame, y_train: Sequence[int]) -> "CLRFeaturePipeline":
         if not x_train.index.is_unique or not x_train.columns.is_unique:
@@ -77,16 +79,18 @@ class CLRFeaturePipeline:
         )
         return self
 
-    def transform(self, x: pd.DataFrame) -> pd.DataFrame:
+    def transform(self, x: pd.DataFrame, *, allow_missing_features: bool | None = None) -> pd.DataFrame:
         if not hasattr(self, "selected_features_"):
             raise RuntimeError("Pipeline must be fitted before transform")
         forbidden = [str(column) for column in x.columns if is_forbidden_feature(column)]
         if forbidden:
             raise ValueError(f"Clinical, label, or identifier features are forbidden: {forbidden}")
+        allow_missing = self.allow_missing_features if allow_missing_features is None else allow_missing_features
         missing = sorted(set(self.prevalent_features_).difference(x.columns))
-        if missing:
+        if missing and not allow_missing:
             raise ValueError(f"Transform matrix lacks {len(missing)} fitted features")
-        clr = self._clr(x.loc[:, self.prevalent_features_])
+        aligned = x.reindex(columns=self.prevalent_features_, fill_value=0.0) if missing else x.loc[:, self.prevalent_features_]
+        clr = self._clr(aligned)
         scaled = self.scaler_.transform(clr)
         frame = pd.DataFrame(scaled, index=x.index, columns=self.prevalent_features_)
         return frame.loc[:, self.selected_features_]

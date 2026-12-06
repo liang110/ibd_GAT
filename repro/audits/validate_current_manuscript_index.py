@@ -277,6 +277,23 @@ def main():
     require(len(f3) == 10 and abs(f3.random_split_subject_overlap.mean() - 43) < 1e-9, "Figure 3 seed or overlap mismatch")
     f3_dec = pd.read_csv(root / "results/source_data/Figure3_decomposition_validation.csv")
     require(len(f3_dec) == 10 and f3_dec["d1_passed"].all() and f3_dec["d2_passed"].all() and f3_dec["d3_passed"].all(), "Figure 3 decomposition known-truth validation failed")
+    subprocess.run([sys.executable, str(root / "scripts/run_decomposition_validation.py"), "--verify"], check=True)
+
+    # Verify unified zero-drift alignment across Table 3, Supp Table 5 Real, and Supp Table 15C Raw
+    rec_scores = pd.read_csv(root / "results/source_data/record_scores_by_fit.csv")
+    top_v7 = pd.read_csv(root / "results/comparisons/v7_minibatch_topology_metrics.csv")
+    platt_v7 = pd.read_csv(root / "results/comparisons/v7_platt_slope_and_cal_audit.csv")
+    for d_key in ("HMP2_to_PRISM", "PRISM_to_HMP2"):
+        t3_gat_auc = rec_scores[(rec_scores["direction"] == d_key) & (rec_scores["model"] == "no_prior_gat")]["roc_auc"].mean()
+        t3_gat_bs = rec_scores[(rec_scores["direction"] == d_key) & (rec_scores["model"] == "no_prior_gat")]["brier"].mean()
+        s5_gat_auc = top_v7[(top_v7["direction"] == d_key) & (top_v7["variant"] == "scalar") & (top_v7["condition"] == "real_spearman")]["roc_auc"].mean()
+        s15_gat_auc = platt_v7[(platt_v7["direction"] == d_key) & (platt_v7["model"] == "gatv2")]["tgt_raw_auroc"].mean()
+        s15_gat_bs = platt_v7[(platt_v7["direction"] == d_key) & (platt_v7["model"] == "gatv2")]["tgt_raw_brier"].mean()
+        require(abs(t3_gat_auc - s5_gat_auc) < 1e-4 and abs(t3_gat_auc - s15_gat_auc) < 1e-4 and abs(t3_gat_bs - s15_gat_bs) < 1e-4, f"Raw GATv2 cross-table drift on {d_key}")
+        for m_rec, m_pl in [("random_forest", "random_forest"), ("elastic_net", "elastic_net"), ("capacity_matched_no_message_passing", "mlp")]:
+            a_rec = rec_scores[(rec_scores["direction"] == d_key) & (rec_scores["model"] == m_rec)]["roc_auc"].mean()
+            a_pl = platt_v7[(platt_v7["direction"] == d_key) & (platt_v7["model"] == m_pl)]["tgt_raw_auroc"].mean()
+            require(abs(a_rec - a_pl) < 1e-6, f"Raw tabular cross-table drift on {d_key} / {m_pl}")
 
     validate_comparisons(root / "results/comparisons")
     validate_truth(

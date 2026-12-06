@@ -37,14 +37,27 @@ def edges(x, mode, seed):
     for i in range(n):
         js = np.argsort(np.abs(c[i]))[-k:]
         out.extend((i, int(j)) for j in js if abs(c[i, j]) > 0)
-    if mode == "shuffled":
-        # Resample edge destinations with replacement while keeping each source count.
-        rewired = []
-        for i, j in out:
-            dest = int(rng.integers(0, n - 1))
-            dest += int(dest >= i)
-            rewired.append((i, dest))
-        out = rewired
+    if mode == "shuffled" and len(out) >= 2:
+        # Degree-preserving directed double-edge swap preserving exact in- and out-degrees.
+        edge_list = sorted(set(out))
+        edge_set = set(edge_list)
+        attempts = max(1000, 20 * len(edge_list))
+        for _ in range(attempts):
+            a, b = rng.choice(len(edge_list), size=2, replace=False)
+            u, v = edge_list[int(a)]
+            w, z = edge_list[int(b)]
+            if u == w or u == z or w == v:
+                continue
+            cand_a, cand_b = (u, z), (w, v)
+            if cand_a[0] == cand_a[1] or cand_b[0] == cand_b[1] or cand_a in edge_set or cand_b in edge_set:
+                continue
+            edge_set.remove((u, v))
+            edge_set.remove((w, z))
+            edge_set.add(cand_a)
+            edge_set.add(cand_b)
+            edge_list[int(a)] = cand_a
+            edge_list[int(b)] = cand_b
+        out = sorted(edge_list)
     return (
         torch.tensor(out, dtype=torch.long).T.contiguous()
         if out

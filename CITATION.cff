@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+title: "A target-specific framework for benchmarking microbiome classifiers across heterogeneous inflammatory bowel disease cohorts"
+message: "If you use this software or external prediction ledger, please cite the accompanying manuscript."
+type: software
+license: MIT
+repository-code: "https://github.com/liang110/ibd_GAT"
+version: 0.2.0
+date-released: "2026-12-06"
+authors:
+  - family-names: Xie
+    given-names: Liang
+    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
+  - family-names: Wang
+    given-names: Tianci
+    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
+  - family-names: Wang
+    given-names: Xiaonan
+    affiliation: "Nanjing Geneseeq Technology Inc."
+  - family-names: Wang
+    given-names: Xuwen
+    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
+  - family-names: Wang
+    given-names: Shenjie
+    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
+  - family-names: Wang
+    given-names: Jiayin
+    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
+keywords:
+  - inflammatory bowel disease
+  - gut microbiome
+  - external benchmarking
+  - AUROC decomposition
+  - longitudinal Brier decomposition
+  - graph attention networks

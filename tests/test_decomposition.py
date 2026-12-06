@@ -211,3 +211,46 @@ def test_api_rejects_multiple_directions():
         decompose_pooled_auroc(rows, candidate="m1", reference="m2")
     with pytest.raises(ValueError, match="Multiple transfer directions"):
         decompose_longitudinal_brier(rows, candidate="m1", reference="m2")
+
+
+def test_bootstrap_auroc_preserves_two_class_draws_under_sparse_stratum():
+    # Origin B has only 1 control and 3 cases, so ~37% of bootstrap draws omit Origin B's control,
+    # while Origin A has 10 cases and 10 controls. Panel-level two-class draws must never be dropped.
+    rows = []
+    for i in range(20):
+        y = 1 if i < 10 else 0
+        sid = f"A_{i:02d}"
+        rows.append({"split": "1", "sample_id": sid, "origin": "A", "outcome": y, "model": "m1", "probability": 0.85 if y else 0.20})
+        rows.append({"split": "1", "sample_id": sid, "origin": "A", "outcome": y, "model": "m2", "probability": 0.65 if y else 0.40})
+    for j in range(4):
+        y = 1 if j < 3 else 0
+        sid = f"B_{j:02d}"
+        rows.append({"split": "1", "sample_id": sid, "origin": "B", "outcome": y, "model": "m1", "probability": 0.80 if y else 0.25})
+        rows.append({"split": "1", "sample_id": sid, "origin": "B", "outcome": y, "model": "m2", "probability": 0.60 if y else 0.45})
+    res = bootstrap_pooled_auroc_decomposition(rows, candidate="m1", reference="m2", n_bootstrap=200, seed=123)
+    assert res["n_bootstrap"] == 200
+    assert res["n_valid_within_draws"] == 200
+    assert res["delta_pooled_ci"][0] <= res["delta_pooled"] <= res["delta_pooled_ci"][1]
+
+
+def test_direction_aliases_and_known_truth_validation_runner():
+    cmd_val = [sys.executable, str(ROOT / "scripts/run_decomposition_validation.py"), "--verify"]
+    run_val = subprocess.run(cmd_val, check=True, capture_output=True, text=True)
+    assert "PASS: verified exact 10-seed agreement" in run_val.stdout
+
+    cmd_alias = [
+        sys.executable,
+        str(ROOT / "scripts/decompose_predictions.py"),
+        "--predictions",
+        str(ROOT / "results/predictions/external_predictions_5models.csv.gz"),
+        "--direction",
+        "HMP2_to_Franzosa",
+        "--candidate",
+        "no_prior_gat",
+        "--reference",
+        "random_forest",
+        "--mode",
+        "auroc",
+    ]
+    run_alias = subprocess.run(cmd_alias, check=True, capture_output=True, text=True)
+    assert "delta_pooled=+0.099325" in run_alias.stdout
