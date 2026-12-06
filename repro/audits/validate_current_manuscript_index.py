@@ -254,12 +254,15 @@ def main():
     pred_df = pd.read_csv(pred_release, keep_default_na=False)
     require(len(pred_df) == 92300 and set(pred_df["model"]) == {"no_prior_gat", "elastic_net", "random_forest", "capacity_matched_no_message_passing", "xgboost"}, "Invalid Level-1 prediction release dimensions")
 
-    # Supplementary Table 8
-    require("results/comparisons/prism_direct_transfer_paired.csv" in objects["SuppTable8"] and "results/comparisons/b2_prism_direct_minibatch_paired_ci.csv" in objects["SuppTable8"], "Table S8 source mismatch")
-    direct = pd.read_csv(root / "results/comparisons/prism_direct_transfer_paired.csv")
-    require(set(direct.direction) == {"PRISM_discovery_to_validation", "PRISM_validation_to_discovery"}, "wrong direct-transfer directions")
-    require(set(direct.reference) == {"elastic_net", "random_forest", "no_message_mlp"}, "wrong reference models")
-    require(len(direct) == 6 and (direct.n_bootstrap == 5000).all() and (direct.n_source_splits == 10).all(), "incorrect transfer dimensions")
+    # Supplementary Table 8 (exact arithmetic match to Supplementary Table 7 means)
+    require("results/comparisons/b2_prism_direct_minibatch_paired_ci.csv" in objects["SuppTable8"], "Table S8 source mismatch")
+    b2m = pd.read_csv(root / "results/comparisons/b2_prism_direct_minibatch_metrics.csv")
+    b2c = pd.read_csv(root / "results/comparisons/b2_prism_direct_minibatch_paired_ci.csv")
+    for d_k in ("PRISM_discovery_to_validation", "PRISM_validation_to_discovery"):
+        means_b2 = b2m[b2m["direction"] == d_k].groupby("model")["roc_auc"].mean()
+        for ref_m in ("elastic_net", "random_forest", "mlp", "xgboost_full_source", "xgboost_80pct"):
+            row_b2 = b2c[(b2c["direction"] == d_k) & (b2c["reference"] == ref_m) & (b2c["metric"] == "roc_auc")].iloc[0]
+            require(abs((means_b2["gatv2_minibatch"] - means_b2[ref_m]) - float(row_b2["point_delta"])) < 1e-12, f"Table S7/S8 mismatch on {d_k} / {ref_m}")
 
     # Supplementary Table 9
     primary = pd.read_csv(root / "results/comparisons/primary_common_draw_summary.csv")

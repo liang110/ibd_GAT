@@ -1,0 +1,59 @@
+{
+  "reverse_gatv2_dispersion": {
+    "franzosa_source_ibd_prevalence": 0.7454545454545455,
+    "mean_predicted_prob_across_splits": 0.7371367259001229,
+    "split_mean_range": [
+      0.7070919544348709,
+      0.7670813931599016
+    ],
+    "mean_overall_record_sd": 0.013125522235773934,
+    "overall_record_sd_range": [
+      0.005307613366961618,
+      0.02585589819244216
+    ],
+    "mean_between_participant_sd": 0.011929564639768072,
+    "between_participant_sd_range": [
+      0.004440980680928944,
+      0.023847982619234428
+    ],
+    "global_min_max_prob": [
+      0.6575084329,
+      0.8211066127
+    ]
+  },
+  "non_boston_split_training_scope": {
+    "source_pool_participants": 77,
+    "source_pool_records": 954,
+    "train_participants_per_80pct_split": [
+      61
+    ],
+    "train_records_min_max": [
+      716,
+      801
+    ]
+  },
+  "rewired_ensemble_vs_single_graph": {
+    "HMP2_to_PRISM": {
+      "real_mean": 0.8567835365853658,
+      "real_sd": 0.005761436342682212,
+      "rewired_prob_ensemble_mean": 0.7255444250871081,
+      "rewired_prob_ensemble_sd": 0.09345942429753094,
+      "rewired_single_seed_50_mean": 0.6700391986062718,
+      "rewired_single_seed_50_sd": 0.1348993746593761,
+      "rewired_per_split_5seed_auroc_mean_sd": 0.1062877735175264,
+      "real_minus_single_seed_mean_delta": 0.18674433797909412,
+      "real_minus_single_seed_pos_splits": 10
+    },
+    "PRISM_to_HMP2": {
+      "real_mean": 0.6186238336787292,
+      "real_sd": 0.025084440051153397,
+      "rewired_prob_ensemble_mean": 0.48703720704021497,
+      "rewired_prob_ensemble_sd": 0.03371676995271421,
+      "rewired_single_seed_50_mean": 0.4854846251657801,
+      "rewired_single_seed_50_sd": 0.04072937525287659,
+      "rewired_per_split_5seed_auroc_mean_sd": 0.03134627025610524,
+      "real_minus_single_seed_mean_delta": 0.13313920851294897,
+      "real_minus_single_seed_pos_splits": 10
+    }
+  }
+}

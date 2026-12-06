@@ -26,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-REPO_ROOT = Path("/data/home/std_6/liang/IBD_GAT")
+REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
@@ -464,17 +464,17 @@ def main() -> None:
     parser.add_argument(
         "--contract-dir",
         type=Path,
-        default=Path("/data/home/std_6/liang/IBD_GAT/artifacts/runs/contract_v2_reconcile_20261112/data_contract"),
+        default=REPO_ROOT / "prepared/contract",
     )
     parser.add_argument(
         "--legacy-root",
         type=Path,
-        default=Path("/data/home/std_6/liang/ckd_microbiome_resilience"),
+        default=REPO_ROOT / "prepared",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("/data/home/std_6/liang/IBD_GAT/artifacts/runs/route_b_v5_gpu"),
+        default=REPO_ROOT / "results/comparisons",
     )
     args = parser.parse_args()
     out_dir = args.output_dir.resolve()
