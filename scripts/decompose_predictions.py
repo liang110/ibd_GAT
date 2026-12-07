@@ -23,8 +23,8 @@ from ibd_microbiome_framework.evaluation.decomposition import (  # noqa: E402
 
 
 DIRECTION_ALIASES = {
-    "HMP2_to_Franzosa": "HMP2_to_PRISM",
-    "Franzosa_to_HMP2": "PRISM_to_HMP2",
+    "HMP2_to_PRISM": "HMP2_to_Franzosa",
+    "PRISM_to_HMP2": "Franzosa_to_HMP2",
 }
 
 

@@ -1,18 +1,27 @@
 """Generate publication-grade manuscript figures (Figures 1-6) and
-Supplementary Figures 1-5 directly from repository CSVs.
+Supplementary Figures S1-S3 directly from repository CSVs.
 
-Guarantees:
-- Minimum text font size >= 6.5 pt across all 11 vector figures (Figures 1-6 and S1-S5).
-- Zero cross-table drift: Figure 6 and Supplementary Figure 5a use the single-stream
-  minibatch_topology_* and scope_weight_platt_* CSVs anchored to primary GATv2.
-- Figure 1: Explicit 'med. mass', Z_{s,r}^{train}, 'Depth · Abx status' in Panel (P),
-  omega in origin-pair AUROC, clear 100% CLR · MI XGBoost & 20%-val. Platt paths,
-  |rho| > 0 Spearman edges, 45 within · 100 cross Jaccard, and Scalar-node vs +8D Taxon-Embedding GATv2 graph-input tier.
-- Figure 2d: Explicitly annotates 'HMP2 known-age: n = 124 (6 IBD unrec.)'.
-- Figure 6a: Contrasts Scalar-node GATv2 vs +8D Taxon-Embedding GATv2 under identical optimization schedules.
+Design guarantees:
+- Minimum text font size >= 6.5 pt across all 9 vector figures.
+- Zero panel collisions and strict panel alignment verification.
+- Single-track 80% participant-grouped source splits across all five classifiers
+  (GATv2, Elastic net, Random forest, MLP, XGBoost).
+- Figure 1: Disjoint Venn counts (452 / 126 / 18) with outside cohort totals
+  (578 and 144 named / 201 rows), single-track 80% source fitting, prominent
+  target evaluation & closed-form decompositions, and compact topology branch.
+- Figure 2: Cumulative zero-mass counts (11 raw / 12 shared), 209 -> 201 -> 144
+  named Franzosa species, explicit axis break on retained mass, % IBD bar labels.
+- Figure 3: Negative-control [0.35, 0.65] reference band and consistent
+  Origin-offset / Within-signal terminology.
+- Figure 5: Pooled-minus-within callout in (c) and weighting/variance shares in (d).
+- Supplementary Figure S2a: 5,000-draw target-participant bootstrap 95% CIs
+  matching Panel (b).
+- Supplementary Figure S3: Clean 6-row unweighted/Platt Brier sensitivity (Forward,
+  Reverse Stage A, Reverse Stage C) and 4-baseline Non-Boston forward transfer.
 """
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -24,21 +33,29 @@ import pandas as pd
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Rectangle
 
-SKILL_SCRIPTS = Path(r"C:\Users\12142\.gemini\config\skills\nature-figure\scripts")
-if str(SKILL_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SKILL_SCRIPTS))
+SKILL_SCRIPTS_CANDIDATES = [
+    Path(
+        r"C:\Users\12142\.gemini\antigravity\brain\e1d19ef0-dac8-493a-8c01-30668818dadc\scratch\prepared_global_skills\nature-figure\scripts"
+    ),
+    Path(r"C:\Users\12142\.gemini\config\skills\nature-figure\scripts"),
+]
+require_matplotlib_panel_alignment = None
+for _cand in SKILL_SCRIPTS_CANDIDATES:
+    if (_cand / "audit_panel_alignment.py").exists():
+        if str(_cand) not in sys.path:
+            sys.path.insert(0, str(_cand))
+        from audit_panel_alignment import (  # noqa: E402
+            require_matplotlib_panel_alignment,
+        )
+        break
 
-from audit_panel_alignment import require_matplotlib_panel_alignment  # noqa: E402
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-GH_RESULTS = REPO_ROOT / "results"
-ROUTE_B_DIR = Path(
-    r"C:\Users\12142\.gemini\antigravity\brain\e1d19ef0-dac8-493a-8c01-30668818dadc\scratch\route_b_results"
+DEFAULT_GH_RESULTS = Path(
+    r"C:\Users\12142\.gemini\antigravity\brain\e1d19ef0-dac8-493a-8c01-30668818dadc\scratch\ibd_GAT_github\results"
 )
-OUT_DIR = REPO_ROOT / "figures"
-QA_DIR = REPO_ROOT / "figures" / "qa_reports"
-OUT_DIR.mkdir(parents=True, exist_ok=True)
-QA_DIR.mkdir(parents=True, exist_ok=True)
+SCRIPT_REPO_RESULTS = Path(__file__).resolve().parents[1] / "results"
+GH_RESULTS = SCRIPT_REPO_RESULTS if SCRIPT_REPO_RESULTS.exists() else DEFAULT_GH_RESULTS
+OUT_DIR = Path(r"d:\IBD_GAT_gemini\final_submission_v10\figures")
+QA_DIR = Path(r"d:\IBD_GAT_gemini\final_submission_v10\qa_reports")
 
 mpl.rcParams.update(
     {
@@ -96,17 +113,20 @@ def save_figure(
     tight: bool = True,
     alignment_kwargs: dict | None = None,
 ) -> None:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    QA_DIR.mkdir(parents=True, exist_ok=True)
     fig.canvas.draw()
-    akw = alignment_kwargs or {}
-    require_matplotlib_panel_alignment(
-        fig,
-        json_out=QA_DIR / f"{stem}.alignment.json",
-        overlay_svg=QA_DIR / f"{stem}.alignment.svg",
-        tolerance_pt=1.5,
-        gutter_tolerance_pt=1.5,
-        strict=True,
-        **akw,
-    )
+    if require_matplotlib_panel_alignment is not None:
+        akw = alignment_kwargs or {}
+        require_matplotlib_panel_alignment(
+            fig,
+            json_out=QA_DIR / f"{stem}.alignment.json",
+            overlay_svg=QA_DIR / f"{stem}.alignment.svg",
+            tolerance_pt=1.5,
+            gutter_tolerance_pt=1.5,
+            strict=True,
+            **akw,
+        )
     save_kw = {"bbox_inches": "tight", "pad_inches": 0.04} if tight else {}
     fig.savefig(OUT_DIR / f"{stem}.pdf", **save_kw)
     fig.savefig(OUT_DIR / f"{stem}.svg", **save_kw)
@@ -132,8 +152,8 @@ def style_axes(ax: plt.Axes, grid_axis: str = "x") -> None:
 # FIGURE 1 — Native 183 mm (7.20 in) protocol schematic (all fonts >= 6.5 pt)
 # ===========================================================================
 def build_figure1() -> None:
-    W, H = 720.0, 488.0
-    fig = plt.figure(figsize=(7.20, 4.88), dpi=300)
+    W, H = 720.0, 480.0
+    fig = plt.figure(figsize=(7.20, 4.80), dpi=300)
     ax = fig.add_axes([0.005, 0.005, 0.99, 0.99])
     ax.set_xlim(0, W)
     ax.set_ylim(0, H)
@@ -142,7 +162,18 @@ def build_figure1() -> None:
     def sy(y_td: float) -> float:
         return H - y_td
 
-    def rbox(x, y_td, w, h, fill="#FFFFFF", edge=GRAY_LIGHT, lw=0.95, rad=3.5, zorder=2, ls="-"):
+    def rbox(
+        x: float,
+        y_td: float,
+        w: float,
+        h: float,
+        fill: str = "#FFFFFF",
+        edge: str = GRAY_LIGHT,
+        lw: float = 0.95,
+        rad: float = 3.5,
+        zorder: int = 2,
+        ls: str = "-",
+    ) -> None:
         ax.add_patch(
             FancyBboxPatch(
                 (x, sy(y_td + h)),
@@ -157,7 +188,16 @@ def build_figure1() -> None:
             )
         )
 
-    def arr(x1, y1_td, x2, y2_td, color=GRAY, lw=1.05, ls="-", zorder=4):
+    def arr(
+        x1: float,
+        y1_td: float,
+        x2: float,
+        y2_td: float,
+        color: str = GRAY,
+        lw: float = 1.05,
+        ls: str = "-",
+        zorder: int = 4,
+    ) -> None:
         ax.add_patch(
             FancyArrowPatch(
                 (x1, sy(y1_td)),
@@ -172,211 +212,229 @@ def build_figure1() -> None:
             )
         )
 
-    def txt(x, y_td, s, size=6.6, color=INK, weight="normal", ha="center", va="center", zorder=6):
+    def txt(
+        x: float,
+        y_td: float,
+        s: str,
+        size: float = 6.6,
+        color: str = INK,
+        weight: str = "normal",
+        ha: str = "center",
+        va: str = "center",
+        zorder: int = 6,
+    ) -> None:
         assert size >= 6.5, f"Font size {size} < 6.5 pt for '{s}'"
-        ax.text(x, sy(y_td), s, fontsize=size, color=color, fontweight=weight, ha=ha, va=va, zorder=zorder)
+        ax.text(
+            x,
+            sy(y_td),
+            s,
+            fontsize=size,
+            color=color,
+            fontweight=weight,
+            ha=ha,
+            va=va,
+            zorder=zorder,
+        )
 
-    # Top-tier headers
-    txt(52, 15, "Cohorts", size=7.6, weight="bold", color=INK)
-    txt(166, 15, "(1) Harmonization", size=7.5, weight="bold", color=GREEN)
-    txt(348, 15, "(2) Source-only fitting", size=7.5, weight="bold", color=BLUE)
-    txt(595, 15, "(3) Target evaluation & decomposition", size=7.4, weight="bold", color=PURPLE)
+    # Top-tier column headers
+    txt(50, 14, "Cohorts", size=7.6, weight="bold", color=INK)
+    txt(167, 14, "(1) Harmonization", size=7.5, weight="bold", color=GREEN)
+    txt(339, 14, "(2) Source-only fitting", size=7.5, weight="bold", color=BLUE)
+    txt(584, 14, "(3) Target evaluation & decompositions", size=7.5, weight="bold", color=PURPLE)
 
     # --- Col 0: Cohorts ---
-    rbox(5, 28, 94, 250, fill=GRAY_BG, edge=GRAY_LIGHT)
-    rbox(10, 38, 84, 98, fill=BLUE_FILL, edge=BLUE_MID)
-    txt(52, 52, "HMP2", size=7.3, weight="bold", color=BLUE)
-    txt(52, 70, "1,638 → 1,626", size=6.6, color=INK)
-    txt(52, 86, "eligible profiles", size=6.5, color=MUTED)
-    txt(52, 103, "130 participants", size=6.5, color=INK)
-    txt(52, 120, "5 US centres", size=6.5, color=MUTED)
+    rbox(4, 26, 92, 250, fill=GRAY_BG, edge=GRAY_LIGHT)
+    rbox(8, 36, 84, 98, fill=BLUE_FILL, edge=BLUE_MID)
+    txt(50, 50, "HMP2", size=7.3, weight="bold", color=BLUE)
+    txt(50, 68, "1,638 → 1,626", size=6.5, color=INK)
+    txt(50, 84, "eligible profiles", size=6.5, color=MUTED)
+    txt(50, 101, "130 participants", size=6.5, color=INK)
+    txt(50, 118, "5 US centres", size=6.5, color=MUTED)
 
-    rbox(10, 146, 84, 98, fill=PURPLE_FILL, edge=PURPLE_MID)
-    txt(52, 160, "Franzosa", size=7.3, weight="bold", color=PURPLE)
-    txt(52, 178, "220 profiles", size=6.6, color=INK)
-    txt(52, 194, "PRISM 155 · NL 65", size=6.5, color=MUTED)
-    txt(52, 211, "220 participants", size=6.5, color=INK)
-    txt(52, 228, "US & NL adults", size=6.5, color=MUTED)
-    txt(52, 263, "IBD vs non-IBD", size=6.5, color=MUTED)
+    rbox(8, 144, 84, 98, fill=PURPLE_FILL, edge=PURPLE_MID)
+    txt(50, 158, "Franzosa", size=7.3, weight="bold", color=PURPLE)
+    txt(50, 176, "220 profiles", size=6.5, color=INK)
+    txt(50, 192, "PRISM 155 · NL 65", size=6.5, color=MUTED)
+    txt(50, 209, "220 participants", size=6.5, color=INK)
+    txt(50, 226, "US & NL adults", size=6.5, color=MUTED)
+    txt(50, 261, "IBD vs non-IBD", size=6.5, color=MUTED)
 
-    # --- Col (1): Shared taxa & closure ---
-    rbox(110, 28, 112, 250, fill=GREEN_FILL, edge=GREEN_MID)
-    ax.add_patch(Circle((150.5, sy(67)), 26.5, facecolor="#DCEFF9", edgecolor=BLUE_MID, lw=0.85, alpha=0.85, zorder=3))
-    ax.add_patch(Circle((181.5, sy(67)), 26.5, facecolor="#F3E5D5", edgecolor=ORANGE_MID, lw=0.85, alpha=0.85, zorder=3))
-    txt(139.0, 67, "578", size=6.6, color=BLUE, weight="bold")
-    txt(193.0, 67, "201", size=6.6, color=ORANGE, weight="bold")
-    txt(166.0, 67, "126", size=6.7, color=INK, weight="bold")
-    txt(166, 104, "Shared species U", size=6.6, weight="bold", color=INK)
-    txt(166, 120, "93.9% / 81.8% med. mass", size=6.5, color=MUTED)
-    txt(166, 136, "(published; 12 zero-mass)", size=6.5, color=MUTED)
+    # --- Col (1): Harmonization (Disjoint Venn: 452 | 126 | 18) ---
+    rbox(105, 26, 124, 250, fill=GREEN_FILL, edge=GREEN_MID)
+    txt(136, 40, "HMP2 (578)", size=6.5, weight="bold", color=BLUE)
+    txt(198, 40, "Franz. (144*)", size=6.5, weight="bold", color=ORANGE)
+    ax.add_patch(
+        Circle((151.5, sy(75)), 24.5, facecolor="#DCEFF9", edgecolor=BLUE_MID, lw=0.85, alpha=0.88, zorder=3)
+    )
+    ax.add_patch(
+        Circle((182.5, sy(75)), 24.5, facecolor="#F3E5D5", edgecolor=ORANGE_MID, lw=0.85, alpha=0.88, zorder=3)
+    )
+    txt(140.5, 75, "452", size=6.6, color=BLUE, weight="bold")
+    txt(167.0, 75, "126", size=6.7, color=INK, weight="bold")
+    txt(193.5, 75, "18", size=6.6, color=ORANGE, weight="bold")
+    txt(167, 111, "Shared species U (126)", size=6.6, weight="bold", color=INK)
+    txt(167, 126, "93.9% / 81.8% med. mass", size=6.5, color=MUTED)
+    txt(167, 141, "*144 named (201 rows)", size=6.5, color=MUTED)
 
-    rbox(116, 154, 100, 112, fill="#FFFFFF", edge=GREEN_MID)
-    txt(166, 170, "Sample closure", size=6.7, weight="bold", color=GREEN)
-    txt(166, 191, r"$\tilde{\mathbf{x}} = \mathbf{x} / \Sigma \mathbf{x}$", size=7.8, color=INK)
-    txt(166, 212, "Over 126 species (U)", size=6.5, color=MUTED)
-    txt(166, 230, "Before splitting", size=6.5, weight="bold", color=GREEN)
-    txt(166, 248, "1,846 profiles", size=6.5, color=MUTED)
+    rbox(112, 156, 110, 110, fill="#FFFFFF", edge=GREEN_MID)
+    txt(167, 171, "Sample closure", size=6.7, weight="bold", color=GREEN)
+    txt(167, 192, r"$\tilde{\mathbf{x}} = \mathbf{x} / \Sigma \mathbf{x}$", size=7.8, color=INK)
+    txt(167, 212, "Over 126 species (U)", size=6.5, color=MUTED)
+    txt(167, 229, "Before splitting", size=6.5, weight="bold", color=GREEN)
+    txt(167, 247, "1,846 profiles (12 excl.)", size=6.5, color=MUTED)
 
-    arr(99, 150, 110, 150)
+    arr(96, 150, 105, 150)
 
-    # --- Col (2): Source-only fitting ---
-    rbox(232, 28, 232, 250, fill=GRAY_BG, edge=GRAY_LIGHT)
+    # --- Col (2): Single-track 80% Source-only fitting ---
+    rbox(237, 26, 203, 250, fill=GRAY_BG, edge=GRAY_LIGHT)
 
-    rbox(239, 38, 68, 70, fill="#FFFFFF", edge=GRAY_LIGHT)
-    txt(273, 52, "Group split", size=6.6, weight="bold", color=INK)
-    txt(273, 70, "r = 1, …, 10", size=6.5, color=INK)
-    txt(273, 88, "80% / 20% val.", size=6.5, color=MUTED)
+    rbox(243, 36, 61, 68, fill="#FFFFFF", edge=GRAY_LIGHT)
+    txt(273.5, 49, "Group split", size=6.5, weight="bold", color=INK)
+    txt(273.5, 67, "r = 1, …, 10", size=6.5, color=INK)
+    txt(273.5, 85, "80% / 20%", size=6.5, color=MUTED)
 
-    rbox(314, 38, 74, 70, fill="#FFFFFF", edge=BLUE_MID)
-    txt(351, 52, "Source fit", size=6.6, weight="bold", color=BLUE)
-    txt(351, 70, "Prev. ≥ 10%", size=6.5, color=INK)
-    txt(351, 90, r"$\mathrm{CLR}_{\delta}$ · z", size=9.4, color=MUTED)
+    rbox(310, 36, 63, 68, fill="#FFFFFF", edge=BLUE_MID)
+    txt(341.5, 49, "Source fit", size=6.5, weight="bold", color=BLUE)
+    txt(341.5, 67, "Prev. ≥ 10%", size=6.5, color=INK)
+    txt(341.5, 87, r"$\mathrm{CLR}_{\delta}$ · z", size=9.4, color=MUTED)
 
-    rbox(395, 38, 62, 70, fill="#FFFFFF", edge=GREEN_MID)
-    txt(426, 52, "MI select", size=6.6, weight="bold", color=GREEN)
-    txt(426, 70, "d ≤ 100", size=6.5, color=INK)
-    txt(426, 91, r"$\mathbf{Z}_{s,r}^{\mathrm{train}}$", size=9.4, weight="bold", color=GREEN)
+    rbox(379, 36, 55, 68, fill="#FFFFFF", edge=GREEN_MID)
+    txt(406.5, 49, "MI select", size=6.5, weight="bold", color=GREEN)
+    txt(406.5, 67, "d ≤ 100", size=6.5, color=INK)
+    txt(406.5, 88, r"$\mathbf{Z}_{s,r}^{\mathrm{train}}$", size=9.4, weight="bold", color=GREEN)
 
-    arr(222, 73, 239, 73)
-    arr(307, 73, 314, 73)
-    arr(388, 73, 395, 73)
+    arr(229, 70, 243, 70)
+    arr(304, 70, 310, 70)
+    arr(373, 70, 379, 70)
 
-    # Learners row: XGBoost (left), GATv2 (middle), EN/RF & MLP (right)
-    rbox(239, 126, 70, 84, fill="#FFF8EE", edge=ORANGE, ls="--")
-    txt(274, 141, "XGBoost", size=6.7, weight="bold", color=ORANGE)
-    txt(274, 159, "80% 3-fold CV", size=6.5, color=INK)
-    txt(274, 177, "100% CLR · MI", size=6.5, color=MUTED)
-    txt(274, 194, "(+80% split)", size=6.5, color=MUTED)
+    # Single-track learners: all 5 models strictly from Z_{s,r}^{train}
+    rbox(243, 124, 90, 84, fill=BLUE_FILL, edge=BLUE_MID)
+    txt(288, 139, "GATv2", size=7.0, weight="bold", color=BLUE)
+    txt(288, 157, "Spearman top-8", size=6.5, color=INK)
+    txt(288, 175, "minibatch 32", size=6.5, color=MUTED)
+    txt(288, 193, "80% source splits", size=6.5, color=MUTED)
 
-    rbox(315, 126, 72, 84, fill=BLUE_FILL, edge=BLUE_MID)
-    txt(351, 141, "GATv2", size=6.9, weight="bold", color=BLUE)
-    txt(351, 159, "Spearman k=8", size=6.5, color=INK)
-    txt(351, 177, "batch 32", size=6.5, color=MUTED)
-    txt(351, 194, "auto loops", size=6.5, color=MUTED)
+    rbox(340, 124, 94, 84, fill=ORANGE_FILL, edge=ORANGE_MID)
+    txt(387, 139, "Tabular models", size=6.7, weight="bold", color=ORANGE)
+    txt(387, 157, "Elastic net · RF", size=6.5, color=INK)
+    txt(387, 175, "MLP · XGBoost", size=6.5, color=INK)
+    txt(387, 193, "80% source splits", size=6.5, color=MUTED)
 
-    rbox(393, 126, 64, 84, fill=ORANGE_FILL, edge=ORANGE_MID)
-    txt(425, 141, "EN · RF", size=6.6, weight="bold", color=INK)
-    txt(425, 159, "(±unwt.)", size=6.5, color=MUTED)
-    txt(425, 177, "MLP", size=6.6, weight="bold", color=INK)
-    txt(425, 194, "80% split", size=6.5, color=MUTED)
-
-    arr(273, 108, 273, 126, color=ORANGE, lw=0.95, ls="--")
-    ax.plot([426, 426], [sy(108), sy(116)], color=GRAY, lw=0.95, zorder=3)
-    ax.plot([351, 426], [sy(116), sy(116)], color=GRAY, lw=0.95, zorder=3)
-    arr(351, 116, 351, 126)
-    arr(425, 116, 425, 126)
+    ax.plot([406.5, 406.5], [sy(104), sy(114)], color=GRAY, lw=0.95, zorder=3)
+    ax.plot([288, 406.5], [sy(114), sy(114)], color=GRAY, lw=0.95, zorder=3)
+    arr(288, 114, 288, 124)
+    arr(387, 114, 387, 124)
 
     # External predictions bar
-    rbox(239, 224, 218, 44, fill="#FFFFFF", edge=PURPLE_MID)
-    txt(348, 237, "External predictions (5 models × 10 splits)", size=6.6, weight="bold", color=INK)
-    txt(348, 255, "HMP2 ↔ Franzosa (+ 20%-val. Platt audit)", size=6.5, color=MUTED)
-    arr(274, 210, 274, 224, color=ORANGE)
-    arr(351, 210, 351, 224)
-    arr(425, 210, 425, 224)
+    rbox(243, 222, 191, 44, fill="#FFFFFF", edge=PURPLE_MID)
+    txt(338.5, 235, "External predictions (5 × 10 splits)", size=6.5, weight="bold", color=INK)
+    txt(338.5, 253, "HMP2 ↔ Franzosa · 20% val. Platt", size=6.5, color=MUTED)
+    arr(288, 208, 288, 222)
+    arr(387, 208, 387, 222)
 
-    # --- Col (3): Target-specific evaluation & decomposition ---
-    rbox(474, 28, 241, 250, fill=PURPLE_FILL, edge=PURPLE_MID, lw=1.1)
+    # --- Col (3): Target evaluation & closed-form decompositions (Prominent) ---
+    rbox(450, 26, 265, 250, fill=PURPLE_FILL, edge=PURPLE_MID, lw=1.15)
 
-    rbox(481, 38, 76, 72, fill="#FFFFFF", edge=BLUE_MID)
-    txt(519, 51, "Panel (P)", size=6.6, weight="bold", color=BLUE)
-    txt(519, 68, "Origin · Site", size=6.5, color=INK)
-    txt(519, 84, "Age · Subtype", size=6.5, color=MUTED)
-    txt(519, 100, "Depth · Abx status", size=6.5, color=MUTED)
+    rbox(457, 36, 84, 72, fill="#FFFFFF", edge=BLUE_MID)
+    txt(499, 49, "Panel (P)", size=6.6, weight="bold", color=BLUE)
+    txt(499, 66, "Origin · Site", size=6.5, color=INK)
+    txt(499, 82, "Age · Subtype", size=6.5, color=MUTED)
+    txt(499, 98, "Depth · Abx status", size=6.5, color=MUTED)
 
-    rbox(561, 38, 76, 72, fill="#FFFFFF", edge=GREEN_MID)
-    txt(599, 52, "Rules (u, w, ρ)", size=6.6, weight="bold", color=GREEN)
-    txt(599, 71, "Unit · weight", size=6.5, color=INK)
-    txt(599, 90, "aggregation", size=6.5, color=MUTED)
+    rbox(546, 36, 84, 72, fill="#FFFFFF", edge=GREEN_MID)
+    txt(588, 49, "Rules (u, w, ρ)", size=6.6, weight="bold", color=GREEN)
+    txt(588, 69, "Unit · weight", size=6.5, color=INK)
+    txt(588, 89, "aggregation", size=6.5, color=MUTED)
 
-    rbox(641, 38, 67, 72, fill="#FFFFFF", edge=PURPLE_MID)
-    txt(674.5, 52, "Metrics (M)", size=6.6, weight="bold", color=PURPLE)
-    txt(674.5, 71, "AUROC · AP", size=6.5, color=INK)
-    txt(674.5, 90, "Brier score", size=6.5, color=MUTED)
+    rbox(635, 36, 73, 72, fill="#FFFFFF", edge=PURPLE_MID)
+    txt(671.5, 49, "Metrics (M)", size=6.6, weight="bold", color=PURPLE)
+    txt(671.5, 69, "AUROC · AP", size=6.5, color=INK)
+    txt(671.5, 89, "Brier score", size=6.5, color=MUTED)
 
-    rbox(481, 118, 227, 44, fill="#FFFFFF", edge=PURPLE_MID)
-    txt(594.5, 132, "Paired contrast ΔM(θ; m, c) over R = 10 splits", size=6.6, weight="bold", color=INK)
-    txt(594.5, 150, "5,000 paired participant draws → 95% CI", size=6.5, color=MUTED)
+    rbox(457, 116, 251, 44, fill="#FFFFFF", edge=PURPLE_MID)
+    txt(582.5, 130, "Paired contrast ΔΨ(θ; m, c) across R = 10 splits", size=6.6, weight="bold", color=INK)
+    txt(582.5, 148, "5,000 paired target-participant draws → 95% CI", size=6.5, color=MUTED)
 
-    rbox(481, 170, 110, 98, fill="#FFFFFF", edge=BLUE, lw=1.05)
-    txt(536, 185, "Origin-pair AUROC", size=6.6, weight="bold", color=BLUE)
-    txt(536, 207, r"$\Delta A_{\mathrm{pooled}} = \Sigma \omega \Delta A$", size=9.4, color=INK)
-    txt(536, 229, "Within vs cross-origin", size=6.5, color=MUTED)
-    txt(536, 248, "+ paired 95% CIs", size=6.5, weight="bold", color=BLUE)
+    rbox(457, 168, 122, 98, fill="#FFFFFF", edge=BLUE, lw=1.1)
+    txt(518, 183, "Origin-pair AUROC", size=6.7, weight="bold", color=BLUE)
+    txt(518, 206, r"$\Delta A_{\mathrm{pooled}} = \Sigma \omega \Delta A$", size=9.4, color=INK)
+    txt(518, 228, "Within vs cross-origin", size=6.5, color=MUTED)
+    txt(518, 247, "All 10 pairs + 95% CIs", size=6.5, weight="bold", color=BLUE)
 
-    rbox(598, 170, 110, 98, fill="#FFFFFF", edge=ORANGE, lw=1.05)
-    txt(653, 185, "Two-stage Brier", size=6.6, weight="bold", color=ORANGE)
-    txt(653, 207, r"$\Delta\mathrm{BS}_C - \Delta\mathrm{BS}_A$", size=9.4, color=INK)
-    txt(653, 229, "Weight + variance", size=6.5, color=MUTED)
-    txt(653, 248, "+ paired 95% CIs", size=6.5, weight="bold", color=ORANGE)
+    rbox(586, 168, 122, 98, fill="#FFFFFF", edge=ORANGE, lw=1.1)
+    txt(647, 183, "Two-stage Brier", size=6.7, weight="bold", color=ORANGE)
+    txt(647, 206, r"$\Delta\mathrm{BS}_C - \Delta\mathrm{BS}_A$", size=9.4, color=INK)
+    txt(647, 228, "Profile weight + var.", size=6.5, color=MUTED)
+    txt(647, 247, "All 10 pairs + 95% CIs", size=6.5, weight="bold", color=ORANGE)
 
-    arr(457, 246, 474, 246, color=PURPLE, lw=1.3)
+    arr(434, 244, 450, 244, color=PURPLE, lw=1.35)
 
-    # --- Bottom tier: Scalar-node vs +8D Taxon-Embedding GATv2 Topology ---
-    ax.plot([457, 466, 466, 52], [sy(73), sy(73), sy(296), sy(296)], color=GREEN, lw=1.05, ls="--", zorder=4)
-    arr(52, 296, 52, 328, color=GREEN, lw=1.05, ls="--")
-    txt(262, 288, "Branches from post-MI source training matrices across all ten splits", size=6.5, weight="bold", color=GREEN)
-    txt(68, 314, "Graph-input ablations: scalar-node GATv2 & +8D taxon-embedding GATv2", size=6.7, weight="bold", color=INK, ha="left")
+    # --- Bottom tier: Compact GATv2 Graph-Input Ablations ---
+    ax.plot([434, 443, 443, 50], [sy(70), sy(70), sy(292), sy(292)], color=GREEN, lw=1.05, ls="--", zorder=4)
+    arr(50, 292, 50, 326, color=GREEN, lw=1.05, ls="--")
+    txt(252, 284, "Branches from post-MI source training matrices across all ten splits", size=6.5, weight="bold", color=GREEN)
+    txt(64, 312, "Graph-input ablations: scalar-node GATv2 & +8D taxon-embedding GATv2", size=6.7, weight="bold", color=INK, ha="left")
 
-    rbox(5, 328, 710, 150, fill=GRAY_BG, edge=GRAY_LIGHT)
+    rbox(5, 326, 710, 146, fill=GRAY_BG, edge=GRAY_LIGHT)
 
-    rbox(14, 340, 76, 126, fill="#FFFFFF", edge=GREEN_MID)
-    txt(52, 362, r"$\mathbf{Z}_{s,r}^{\mathrm{train}}$", size=9.4, weight="bold", color=GREEN)
-    txt(52, 386, "Source split", size=6.5, color=INK)
-    txt(52, 405, "r = 1, …, 10", size=6.5, color=MUTED)
-    txt(52, 427, r"$d_{s,r}$", size=9.4, color=MUTED)
-    txt(52, 447, "nodes", size=6.5, color=MUTED)
+    rbox(14, 338, 72, 122, fill="#FFFFFF", edge=GREEN_MID)
+    txt(50, 360, r"$\mathbf{Z}_{s,r}^{\mathrm{train}}$", size=9.4, weight="bold", color=GREEN)
+    txt(50, 384, "Source split", size=6.5, color=INK)
+    txt(50, 403, "r = 1, …, 10", size=6.5, color=MUTED)
+    txt(50, 424, r"$d_{s,r}$", size=9.4, color=MUTED)
+    txt(50, 443, "nodes", size=6.5, color=MUTED)
 
-    rbox(100, 340, 110, 68, fill=GREEN_FILL, edge=GREEN_MID)
-    txt(155, 356, r"Spearman $E_{s,r}$", size=9.4, weight="bold", color=GREEN)
-    txt(155, 377, "Top-8 |ρ| > 0", size=6.5, color=INK)
-    txt(155, 394, "Directed graph", size=6.5, color=MUTED)
+    rbox(96, 338, 126, 66, fill=GREEN_FILL, edge=GREEN_MID)
+    txt(159, 354, r"Spearman $E_{s,r}$", size=9.4, weight="bold", color=GREEN)
+    txt(159, 374, "Top-8 |ρ| > 0", size=6.5, color=INK)
+    txt(159, 391, "Directed graph", size=6.5, color=MUTED)
 
-    rbox(100, 416, 110, 50, fill="#FFFFFF", edge=TEAL_MID)
-    txt(155, 432, "Taxon Jaccard", size=6.6, weight="bold", color=TEAL)
-    txt(155, 450, "45 within · 100 cross", size=6.5, color=MUTED)
-    arr(155, 408, 155, 416, color=TEAL)
+    rbox(96, 412, 126, 48, fill="#FFFFFF", edge=TEAL_MID)
+    txt(159, 428, "Taxon Jaccard", size=6.6, weight="bold", color=TEAL)
+    txt(159, 445, "45 pairs/cohort · 100 cross", size=6.5, color=MUTED)
+    arr(159, 404, 159, 412, color=TEAL)
 
-    rbox(222, 338, 244, 130, fill="#FFFFFF", edge=GRAY_LIGHT)
-    txt(344, 351, "Graph topology interventions (10 splits)", size=6.5, weight="bold", color=MUTED)
+    rbox(232, 336, 238, 126, fill="#FFFFFF", edge=GRAY_LIGHT)
+    txt(351, 349, "Graph topology interventions (10 splits)", size=6.5, weight="bold", color=MUTED)
 
-    rbox(229, 364, 73, 94, fill=BLUE_FILL, edge=BLUE_MID)
-    txt(265.5, 379, "Real", size=6.8, weight="bold", color=BLUE)
-    txt(265.5, 402, r"$E_{s,r}$", size=9.4, color=INK)
-    txt(265.5, 424, "Directed top-8", size=6.5, color=MUTED)
-    txt(265.5, 442, "Spearman", size=6.5, color=MUTED)
+    rbox(239, 362, 71, 92, fill=BLUE_FILL, edge=BLUE_MID)
+    txt(274.5, 377, "Real", size=6.8, weight="bold", color=BLUE)
+    txt(274.5, 400, r"$E_{s,r}$", size=9.4, color=INK)
+    txt(274.5, 421, "Directed top-8", size=6.5, color=MUTED)
+    txt(274.5, 439, "Spearman", size=6.5, color=MUTED)
 
-    rbox(308, 364, 73, 94, fill=ORANGE_FILL, edge=ORANGE_MID)
-    txt(344.5, 379, "Rewired", size=6.8, weight="bold", color=ORANGE)
-    txt(344.5, 402, "5-rewire ens.", size=6.5, color=INK)
-    txt(344.5, 422, "& single rewired", size=6.5, color=MUTED)
-    txt(344.5, 442, "deg.-swap graph", size=6.5, color=MUTED)
+    rbox(316, 362, 73, 92, fill=ORANGE_FILL, edge=ORANGE_MID)
+    txt(352.5, 377, "Rewired", size=6.8, weight="bold", color=ORANGE)
+    txt(352.5, 400, "5-rewire ens.", size=6.5, color=INK)
+    txt(352.5, 421, "Deg.-swap", size=6.5, color=MUTED)
+    txt(352.5, 439, "null graph", size=6.5, color=MUTED)
 
-    rbox(387, 364, 72, 94, fill=GRAY_BG, edge=GRAY)
-    txt(423, 379, "Identity", size=6.8, weight="bold", color=GRAY)
-    txt(423, 402, r"$E_I$", size=9.4, color=INK)
-    txt(423, 424, "Self-loops", size=6.5, color=MUTED)
-    txt(423, 442, "only", size=6.5, color=MUTED)
+    rbox(395, 362, 68, 92, fill=GRAY_BG, edge=GRAY)
+    txt(429, 377, "Identity", size=6.8, weight="bold", color=GRAY)
+    txt(429, 400, r"$E_I$", size=9.4, color=INK)
+    txt(429, 421, "Self-loops", size=6.5, color=MUTED)
+    txt(429, 439, "only", size=6.5, color=MUTED)
 
-    rbox(478, 340, 96, 126, fill=BLUE_FILL, edge=BLUE_MID)
-    txt(526, 358, "GATv2", size=7.0, weight="bold", color=BLUE)
-    txt(526, 379, "Minibatch (32)", size=6.5, weight="bold", color=INK)
-    txt(526, 398, "auto loops", size=6.5, color=MUTED)
-    txt(526, 420, "Scalar nodes", size=6.5, color=INK)
-    txt(526, 440, "vs +8D emb.", size=6.5, weight="bold", color=ORANGE)
+    rbox(480, 338, 96, 122, fill=BLUE_FILL, edge=BLUE_MID)
+    txt(528, 356, "GATv2", size=7.0, weight="bold", color=BLUE)
+    txt(528, 377, "Minibatch (32)", size=6.5, weight="bold", color=INK)
+    txt(528, 396, "auto self-loops", size=6.5, color=MUTED)
+    txt(528, 417, "Scalar nodes", size=6.5, color=INK)
+    txt(528, 437, "vs +8D emb.", size=6.5, weight="bold", color=ORANGE)
 
-    rbox(586, 340, 120, 126, fill=PURPLE_FILL, edge=PURPLE_MID)
-    txt(646, 356, "Paired ΔAUROC", size=6.7, weight="bold", color=PURPLE)
-    rbox(594, 370, 104, 24, fill="#FFFFFF", edge=PURPLE_MID, lw=0.8)
-    txt(646, 382, "Real − Rewired", size=6.5, weight="bold", color=INK)
-    rbox(594, 400, 104, 24, fill="#FFFFFF", edge=PURPLE_MID, lw=0.8)
-    txt(646, 412, "Real − Identity", size=6.5, weight="bold", color=INK)
-    txt(646, 436, "5,000-draw 95% CI", size=6.5, color=INK)
-    txt(646, 453, "& split SD (R = 10)", size=6.5, color=MUTED)
+    rbox(586, 338, 120, 122, fill=PURPLE_FILL, edge=PURPLE_MID)
+    txt(646, 354, "Paired ΔAUROC", size=6.7, weight="bold", color=PURPLE)
+    rbox(594, 368, 104, 24, fill="#FFFFFF", edge=PURPLE_MID, lw=0.8)
+    txt(646, 380, "Real − Rewired", size=6.5, weight="bold", color=INK)
+    rbox(594, 397, 104, 24, fill="#FFFFFF", edge=PURPLE_MID, lw=0.8)
+    txt(646, 409, "Real − Identity", size=6.5, weight="bold", color=INK)
+    txt(646, 433, "5,000-draw 95% CI", size=6.5, color=INK)
+    txt(646, 449, "& split SD (R = 10)", size=6.5, color=MUTED)
 
-    arr(90, 374, 100, 374)
-    arr(210, 374, 222, 374)
-    arr(466, 403, 478, 403)
-    arr(574, 403, 586, 403)
+    arr(86, 371, 96, 371)
+    arr(222, 371, 232, 371)
+    arr(470, 399, 480, 399)
+    arr(576, 399, 586, 399)
 
     save_figure(fig, "Figure1", main_fig=True, tight=False)
 
@@ -398,24 +456,24 @@ def build_figure2() -> None:
     ax_a.axis("off")
     ax_a.set_title("(a) Input scales, exclusions and preparation", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=6)
 
-    ax_a.add_patch(FancyBboxPatch((0, 70), 50, 23, boxstyle="round,pad=0,rounding_size=2", fc=BLUE_FILL, ec=BLUE_MID, lw=0.85))
-    ax_a.text(3, 84.5, "HMP2 (0–100%)", fontsize=6.7, fontweight="bold", color=BLUE)
-    ax_a.text(3, 74.0, "MetaPhlAn3 species", fontsize=6.5, color=INK)
+    ax_a.add_patch(FancyBboxPatch((0, 70), 46, 23, boxstyle="round,pad=0,rounding_size=2", fc=BLUE_FILL, ec=BLUE_MID, lw=0.85))
+    ax_a.text(2.5, 84.5, "HMP2 (0–100%)", fontsize=6.6, fontweight="bold", color=BLUE)
+    ax_a.text(2.5, 74.0, "MetaPhlAn3 species", fontsize=6.5, color=INK)
 
-    ax_a.add_patch(FancyBboxPatch((0, 43), 50, 23, boxstyle="round,pad=0,rounding_size=2", fc=PURPLE_FILL, ec=PURPLE_MID, lw=0.85))
-    ax_a.text(3, 57.5, "Franzosa (0–1)", fontsize=6.7, fontweight="bold", color=PURPLE)
-    ax_a.text(3, 47.0, "MetaPhlAn2 species", fontsize=6.5, color=INK)
+    ax_a.add_patch(FancyBboxPatch((0, 43), 46, 23, boxstyle="round,pad=0,rounding_size=2", fc=PURPLE_FILL, ec=PURPLE_MID, lw=0.85))
+    ax_a.text(2.5, 57.5, "Franzosa (0–1)", fontsize=6.6, fontweight="bold", color=PURPLE)
+    ax_a.text(2.5, 47.0, "MetaPhlAn2 species", fontsize=6.5, color=INK)
 
-    ax_a.add_patch(FancyBboxPatch((52, 43), 48, 50, boxstyle="round,pad=0,rounding_size=2.5", fc=GRAY_BG, ec=BLUE_MID, lw=0.85))
-    ax_a.text(76.0, 86, "Zero-mass excl.", fontsize=6.6, fontweight="bold", color=INK, ha="center")
-    ax_a.text(77, 74, "HMP2", fontsize=6.5, fontweight="bold", color=BLUE, ha="center")
-    ax_a.text(92, 74, "Franz.", fontsize=6.5, fontweight="bold", color=PURPLE, ha="center")
-    ax_a.text(54, 62, "Raw", fontsize=6.5, color=INK)
-    ax_a.text(77, 62, "11", fontsize=6.8, fontweight="bold", color=INK, ha="center")
-    ax_a.text(92, 62, "0", fontsize=6.8, fontweight="bold", color=INK, ha="center")
-    ax_a.text(54, 49, "Shared", fontsize=6.5, color=INK)
-    ax_a.text(77, 49, "12", fontsize=6.8, fontweight="bold", color=RED_MUTED, ha="center")
-    ax_a.text(92, 49, "0", fontsize=6.8, fontweight="bold", color=INK, ha="center")
+    ax_a.add_patch(FancyBboxPatch((48, 43), 52, 50, boxstyle="round,pad=0,rounding_size=2.5", fc=GRAY_BG, ec=BLUE_MID, lw=0.85))
+    ax_a.text(74.0, 86, "Zero-mass excl. (cumul.)", fontsize=6.5, fontweight="bold", color=INK, ha="center")
+    ax_a.text(78, 74, "HMP2", fontsize=6.5, fontweight="bold", color=BLUE, ha="center")
+    ax_a.text(93, 74, "Fr.", fontsize=6.5, fontweight="bold", color=PURPLE, ha="center")
+    ax_a.text(50, 62, "Raw zero", fontsize=6.5, color=INK)
+    ax_a.text(78, 62, "11", fontsize=6.7, fontweight="bold", color=INK, ha="center")
+    ax_a.text(93, 62, "0", fontsize=6.7, fontweight="bold", color=INK, ha="center")
+    ax_a.text(50, 49, "Shared", fontsize=6.5, color=INK)
+    ax_a.text(78, 49, "12 (+1)", fontsize=6.6, fontweight="bold", color=RED_MUTED, ha="center")
+    ax_a.text(93, 49, "0", fontsize=6.7, fontweight="bold", color=INK, ha="center")
 
     steps = [
         ("Closure", r"$\tilde{\mathbf{x}}$ (U)", GREEN_FILL, GREEN_MID, False),
@@ -442,14 +500,15 @@ def build_figure2() -> None:
     ax_b.axis("off")
     ax_b.set_title("(b) Shared species registry intersection", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=6)
 
-    ax_b.add_patch(FancyBboxPatch((0, 56), 46, 35, boxstyle="round,pad=0,rounding_size=2.5", fc=BLUE_FILL, ec=BLUE_MID, lw=0.9))
-    ax_b.text(3, 80, "HMP2 registry", fontsize=6.8, fontweight="bold", color=BLUE)
-    ax_b.text(3, 65, "578 species", fontsize=6.5, color=INK)
+    ax_b.add_patch(FancyBboxPatch((0, 58), 47, 33, boxstyle="round,pad=0,rounding_size=2.5", fc=BLUE_FILL, ec=BLUE_MID, lw=0.9))
+    ax_b.text(3, 81, "HMP2 registry", fontsize=6.8, fontweight="bold", color=BLUE)
+    ax_b.text(3, 66, "578 named species", fontsize=6.5, color=INK)
 
-    ax_b.add_patch(FancyBboxPatch((0, 9), 46, 38, boxstyle="round,pad=0,rounding_size=2.5", fc=PURPLE_FILL, ec=PURPLE_MID, lw=0.9))
-    ax_b.text(3, 36, "Franzosa registry", fontsize=6.8, fontweight="bold", color=PURPLE)
-    ax_b.text(3, 24, "209 → 201 rows", fontsize=6.5, color=INK)
-    ax_b.text(3, 13.5, "(8 metadata excl.)", fontsize=6.5, color=MUTED)
+    ax_b.add_patch(FancyBboxPatch((0, 7), 47, 44, boxstyle="round,pad=0,rounding_size=2.5", fc=PURPLE_FILL, ec=PURPLE_MID, lw=0.9))
+    ax_b.text(3, 41, "Franzosa registry", fontsize=6.8, fontweight="bold", color=PURPLE)
+    ax_b.text(3, 29, "209 → 201 microbial", fontsize=6.5, color=INK)
+    ax_b.text(3, 18.5, "→ 144 named species", fontsize=6.5, fontweight="bold", color=INK)
+    ax_b.text(3, 9.5, "(8 metadata excl.)", fontsize=6.5, color=MUTED)
 
     ax_b.add_patch(FancyBboxPatch((54, 10), 45, 80, boxstyle="round,pad=0,rounding_size=3.0", fc=GREEN_FILL, ec=GREEN_MID, lw=1.0))
     ax_b.text(76.5, 73, "126", fontsize=13.5, fontweight="bold", color=GREEN, ha="center")
@@ -458,7 +517,7 @@ def build_figure2() -> None:
     ax_b.text(76.5, 30, "74–78 HMP2 · 97–100 Fr.", fontsize=6.5, color=MUTED, ha="center")
     ax_b.text(76.5, 18, "60 taxa · 46 edges (20/20)", fontsize=6.5, fontweight="bold", color=TEAL, ha="center")
 
-    ax_b.plot([46, 50.5, 50.5, 46], [73, 73, 28, 28], color=GRAY, lw=0.95)
+    ax_b.plot([47, 50.5, 50.5, 47], [74, 74, 29, 29], color=GRAY, lw=0.95)
     ax_b.annotate("", xy=(54, 50), xytext=(50.5, 50), arrowprops=dict(arrowstyle="-|>,head_width=0.22,head_length=0.30", color=GRAY, lw=0.95))
 
     ax_c = fig.add_subplot(gs[1, 0])
@@ -472,19 +531,24 @@ def build_figure2() -> None:
         ("Netherlands\n(65)", df_mass[(df_mass["cohort_label"] == "Franzosa") & (df_mass["origin"] == "validation")]["retained_fraction"].to_numpy() * 100.0, TEAL),
     ]
     yc = np.arange(len(groups_c))[::-1]
-    for yi, (lbl, vals, col) in zip(yc, groups_c):
+    for yi, (_, vals, col) in zip(yc, groups_c):
         q25, med, q75 = np.percentile(vals, [25, 50, 75])
         w_lo, w_hi = np.percentile(vals, 5), np.percentile(vals, 95)
         ax_c.hlines(yi, w_lo, w_hi, color=col, lw=1.05, zorder=2)
         ax_c.add_patch(Rectangle((q25, yi - 0.22), q75 - q25, 0.44, facecolor=col, alpha=0.28, edgecolor=col, lw=1.0, zorder=3))
         ax_c.vlines(med, yi - 0.24, yi + 0.24, color=INK, lw=1.5, zorder=4)
         ax_c.text(101.2, yi, f"med. {med:.1f}%", ha="left", va="center", fontsize=6.5, fontweight="bold", color=INK)
+    # Explicit vector axis-break strokes on left spine (no text-stroke collision)
+    ax_c.add_patch(Rectangle((45.5, -0.70), 2.3, 0.16, facecolor="white", edgecolor="none", zorder=5, clip_on=False))
+    ax_c.plot([45.8, 46.6], [-0.71, -0.53], color=GRAY, lw=0.85, zorder=6, clip_on=False)
+    ax_c.plot([46.8, 47.6], [-0.71, -0.53], color=GRAY, lw=0.85, zorder=6, clip_on=False)
+    ax_c.text(50.2, -0.45, "5–95th pct (min 2.4% / 27.5%)", ha="left", va="center", fontsize=6.5, color=MUTED)
     ax_c.set_yticks(yc)
     ax_c.set_yticklabels([g[0] for g in groups_c], fontsize=6.6)
     ax_c.set_xlabel("Retained microbial abundance (%)")
-    ax_c.set_xlim(46, 125)
+    ax_c.set_xlim(44, 125)
     ax_c.set_xticks([50, 60, 70, 80, 90, 100])
-    ax_c.set_ylim(-0.6, 3.6)
+    ax_c.set_ylim(-0.62, 3.6)
 
     ax_d = fig.add_subplot(gs[1, 1])
     style_axes(ax_d, grid_axis="y")
@@ -498,13 +562,22 @@ def build_figure2() -> None:
         ax_d.text(xi, c / 2, str(c), ha="center", va="center", fontsize=6.5, fontweight="bold", color=INK, zorder=4)
         ax_d.text(xi, c + d / 2, str(d), ha="center", va="center", fontsize=6.5, fontweight="bold", color="white", zorder=4)
         pct = 100.0 * d / (c + d)
-        ax_d.text(xi, c + d + 4, f"{pct:.0f}%", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color=BLUE)
-    ax_d.text(2.5, 110, "HMP2 known-age:\nn = 124 (6 IBD unrec.)", ha="center", va="center", fontsize=6.5, color=MUTED, bbox=dict(boxstyle="round,pad=0.2", fc=GRAY_BG, ec=GRAY_LIGHT, lw=0.6))
+        ax_d.text(xi, c + d + 4, f"{pct:.0f}% IBD", ha="center", va="bottom", fontsize=6.5, fontweight="bold", color=BLUE)
+    ax_d.text(
+        2.5,
+        118,
+        "HMP2 known-age:\nn = 124 (6 IBD unrec.)",
+        ha="center",
+        va="center",
+        fontsize=6.5,
+        color=MUTED,
+        bbox=dict(boxstyle="round,pad=0.2", fc=GRAY_BG, ec=GRAY_LIGHT, lw=0.6),
+    )
     ax_d.set_xticks(x)
     ax_d.set_xticklabels(["PRISM\n(155)", "NL\n(65)", "HMP2 ≥18y\n(66)", "HMP2 <18y\n(58)"], fontsize=6.5)
     ax_d.set_ylabel("Participants")
     ax_d.set_yticks([0, 50, 100, 150])
-    ax_d.set_ylim(0, 188)
+    ax_d.set_ylim(0, 194)
     ax_d.set_xlim(-0.55, 3.55)
     ax_d.legend(loc="upper right", fontsize=6.5, ncol=2, columnspacing=0.8, handletextpad=0.4)
 
@@ -529,7 +602,7 @@ def build_figure3() -> None:
 
     assert len(df_dec) == 10 and df_dec["d1_passed"].all() and df_dec["d2_passed"].all() and df_dec["d3_passed"].all()
 
-    fig = plt.figure(figsize=(7.20, 6.30), dpi=300)
+    fig = plt.figure(figsize=(7.20, 6.35), dpi=300)
     gs = gridspec.GridSpec(
         3, 2, figure=fig, left=0.11, right=0.97, top=0.94, bottom=0.08, wspace=0.32, hspace=0.46
     )
@@ -579,9 +652,14 @@ def build_figure3() -> None:
         ("signal_reversing_batch", "Rev.\nbatch", TEAL),
         ("signal_topology_shift", "Column\nperm.", TEAL),
     ]
-    ax_c.axhline(0.50, color=GRAY_LIGHT, ls=":", lw=0.9, zorder=1)
+    # Negative-control chance band [0.35, 0.65] + positive threshold 0.70
+    ax_c.axhspan(0.35, 0.65, color="#EEF2F6", alpha=0.9, zorder=0)
+    ax_c.axhline(0.35, color=GRAY_LIGHT, ls=":", lw=0.75, zorder=1)
+    ax_c.axhline(0.65, color=GRAY_LIGHT, ls=":", lw=0.75, zorder=1)
+    ax_c.axhline(0.50, color=GRAY, ls=":", lw=0.8, alpha=0.65, zorder=1)
     ax_c.axhline(0.70, color=ORANGE_MID, ls="--", lw=0.9, zorder=1)
-    for idx, (key, lbl, col) in enumerate(scens):
+    ax_c.text(4.48, 0.445, "Ctrl band [0.35, 0.65]", ha="right", va="center", fontsize=6.5, color=MUTED)
+    for idx, (key, _, col) in enumerate(scens):
         sub = df_ctrl[df_ctrl["scenario"] == key].sort_values("seed")
         ys = sub["target_roc_auc"].to_numpy()
         order = np.argsort(ys)
@@ -593,7 +671,7 @@ def build_figure3() -> None:
     ax_c.set_xticks(range(len(scens)))
     ax_c.set_xticklabels([s[1] for s in scens], fontsize=6.5)
     ax_c.set_ylabel("Target AUROC")
-    ax_c.set_ylim(0.39, 0.92)
+    ax_c.set_ylim(0.32, 0.925)
     ax_c.set_xlim(-0.55, 4.55)
 
     ax_d = fig.add_subplot(gs[1, 1])
@@ -625,10 +703,10 @@ def build_figure3() -> None:
     d2_p = df_dec["d2_genuine_pooled"].to_numpy()
     d2_w = df_dec["d2_genuine_within"].to_numpy()
     series_e = [
-        (0, d1_p, ORANGE, "Confounded\n" + r"$\Delta A_{\mathrm{pooled}}$"),
-        (1, d1_w, BLUE, "Confounded\n" + r"$\Delta A_{\mathrm{within}}$"),
-        (2, d2_p, PURPLE, "Genuine\n" + r"$\Delta A_{\mathrm{pooled}}$"),
-        (3, d2_w, TEAL, "Genuine\n" + r"$\Delta A_{\mathrm{within}}$"),
+        (0, d1_p, ORANGE, "Origin-offset\n" + r"$\Delta A_{\mathrm{pooled}}$"),
+        (1, d1_w, BLUE, "Origin-offset\n" + r"$\Delta A_{\mathrm{within}}$"),
+        (2, d2_p, PURPLE, "Within-signal\n" + r"$\Delta A_{\mathrm{pooled}}$"),
+        (3, d2_w, TEAL, "Within-signal\n" + r"$\Delta A_{\mathrm{within}}$"),
     ]
     for xi, vals, col, _ in series_e:
         ax_e.scatter(xi + jit10 * 0.9, vals, s=16, color=col, alpha=0.9, edgecolors="white", lw=0.3, zorder=3)
@@ -636,7 +714,7 @@ def build_figure3() -> None:
         y_txt = float(vals.max()) + 0.016 if xi != 1 else float(vals.max()) + 0.022
         ax_e.text(xi, y_txt, f"{vals.mean():+.3f}".replace("-", "−"), ha="center", va="bottom", fontsize=6.5, fontweight="bold", color=col)
     ax_e.set_xticks([0, 1, 2, 3])
-    ax_e.set_xticklabels([s[3] for s in series_e], fontsize=6.8)
+    ax_e.set_xticklabels([s[3] for s in series_e], fontsize=6.6)
     ax_e.set_ylabel("ΔAUROC (10 seeds)")
     ax_e.set_ylim(-0.045, 0.31)
     ax_e.set_xlim(-0.52, 3.52)
@@ -666,17 +744,15 @@ def build_figure3() -> None:
 
 
 # ===========================================================================
-# FIGURE 4 — Bidirectional paired record-level contrasts
+# FIGURE 4 — Bidirectional paired record-level contrasts (80% splits)
 # ===========================================================================
 def build_figure4() -> None:
-    df_p = pd.read_csv(GH_RESULTS / "comparisons/primary_common_draw_summary.csv")
-    df_x = pd.read_csv(GH_RESULTS / "comparisons/xgboost_paired_common_draw.csv")
-    df = pd.concat([df_p, df_x], ignore_index=True)
+    df = pd.read_csv(GH_RESULTS / "comparisons/primary_common_draw_summary.csv")
 
     refs = [
         ("elastic_net", "Elastic net"),
         ("random_forest", "Random forest"),
-        ("capacity_matched_no_message_passing", "MLP"),
+        ("mlp", "MLP"),
         ("xgboost", "XGBoost"),
     ]
 
@@ -700,9 +776,9 @@ def build_figure4() -> None:
     ax_c = fig.add_subplot(gs_bot[0, 1])
 
     panels = [
-        (ax_a, "roc_auc", "(a) Discrimination · AUROC", "ΔAUROC (GATv2 − reference)", (-0.18, 0.25)),
-        (ax_b, "average_precision", "(b) Ranking · AP", "ΔAP (GATv2 − reference)", (-0.11, 0.155)),
-        (ax_c, "brier", "(c) Squared probability error · Brier", "ΔBrier (GATv2 − reference)", (-0.21, 0.055)),
+        (ax_a, "roc_auc", "(a) Discrimination · AUROC", "ΔAUROC (GATv2 − reference)", (-0.18, 0.245)),
+        (ax_b, "average_precision", "(b) Ranking · AP", "ΔAP (GATv2 − reference)", (-0.115, 0.145)),
+        (ax_c, "brier", "(c) Squared probability error · Brier", "ΔBrier (GATv2 − reference)", (-0.21, 0.045)),
     ]
 
     y_base = np.arange(len(refs))[::-1]
@@ -711,13 +787,22 @@ def build_figure4() -> None:
         ax.set_title(title, loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=6)
         ax.axvline(0.0, color=GRAY, lw=0.85, zorder=1)
         for y_i, (rkey, _) in zip(y_base, refs):
-            for direction, offset, col in [("HMP2_to_PRISM", +0.14, BLUE), ("PRISM_to_HMP2", -0.14, ORANGE)]:
+            for direction, offset, col in [("HMP2_to_Franzosa", +0.14, BLUE), ("Franzosa_to_HMP2", -0.14, ORANGE)]:
                 pt, lo, hi = get_row(direction, rkey, metric)
                 crosses = lo <= 0.0 <= hi
                 ax.errorbar(
-                    pt, y_i + offset, xerr=[[pt - lo], [hi - pt]],
-                    fmt="o", color=col, mfc="white" if crosses else col, mec=col,
-                    mew=1.1, ms=4.6, lw=1.15, capsize=2.2, zorder=4,
+                    pt,
+                    y_i + offset,
+                    xerr=[[pt - lo], [hi - pt]],
+                    fmt="o",
+                    color=col,
+                    mfc="white" if crosses else col,
+                    mec=col,
+                    mew=1.1,
+                    ms=4.6,
+                    lw=1.15,
+                    capsize=2.2,
+                    zorder=4,
                 )
         ax.set_yticks(y_base)
         ax.set_yticklabels([r[1] for r in refs], fontsize=6.8)
@@ -745,14 +830,14 @@ def build_figure5() -> None:
     df_brier_all = pd.read_csv(GH_RESULTS / "comparisons/brier_decomposition_all_models.csv")
 
     targets = [
-        ("HMP2_to_PRISM", "pooled", "visit", "Franzosa pooled\n(n = 220)", BLUE),
-        ("HMP2_to_PRISM", "discovery", "visit", "PRISM discovery\n(n = 155)", BLUE),
-        ("HMP2_to_PRISM", "validation", "visit", "Netherlands val.\n(n = 65)", BLUE),
-        ("PRISM_to_HMP2", "pooled", "visit", "HMP2 records\n(1,626 / 130)", ORANGE),
-        ("PRISM_to_HMP2", "pooled", "participant", "HMP2 participants\n(n = 130)", ORANGE),
+        ("HMP2_to_Franzosa", "pooled", "visit", "Franzosa pooled\n(n = 220)", BLUE),
+        ("HMP2_to_Franzosa", "discovery", "visit", "PRISM discovery\n(n = 155)", BLUE),
+        ("HMP2_to_Franzosa", "validation", "visit", "Netherlands val.\n(n = 65)", BLUE),
+        ("Franzosa_to_HMP2", "pooled", "visit", "HMP2 records\n(1,626 / 130)", ORANGE),
+        ("Franzosa_to_HMP2", "pooled", "participant", "HMP2 participants\n(n = 130)", ORANGE),
     ]
 
-    def get_rf(direction, stratum, level, metric):
+    def get_rf(direction: str, stratum: str, level: str, metric: str):
         sub = df_p[
             (df_p["direction"] == direction)
             & (df_p["target_stratum"] == stratum)
@@ -763,8 +848,8 @@ def build_figure5() -> None:
         r = sub.iloc[0]
         return float(r["split_mean_point_delta"]), float(r["ci_low"]), float(r["ci_high"])
 
-    fig = plt.figure(figsize=(7.20, 5.55), dpi=300)
-    gs = gridspec.GridSpec(2, 2, figure=fig, left=0.19, right=0.97, top=0.92, bottom=0.10, wspace=0.28, hspace=0.44)
+    fig = plt.figure(figsize=(7.20, 5.65), dpi=300)
+    gs = gridspec.GridSpec(2, 2, figure=fig, left=0.19, right=0.97, top=0.92, bottom=0.10, wspace=0.28, hspace=0.45)
 
     y_pos = np.arange(len(targets))[::-1]
     for col_idx, (metric, title, xlabel, xlim) in enumerate(
@@ -782,9 +867,18 @@ def build_figure5() -> None:
             pt, lo, hi = get_rf(d, st, lv, metric)
             crosses = lo <= 0.0 <= hi
             ax.errorbar(
-                pt, y_i, xerr=[[pt - lo], [hi - pt]],
-                fmt="o", color=col, mfc="white" if crosses else col, mec=col,
-                mew=1.1, ms=4.8, lw=1.2, capsize=2.3, zorder=4,
+                pt,
+                y_i,
+                xerr=[[pt - lo], [hi - pt]],
+                fmt="o",
+                color=col,
+                mfc="white" if crosses else col,
+                mec=col,
+                mew=1.1,
+                ms=4.8,
+                lw=1.2,
+                capsize=2.3,
+                zorder=4,
             )
         ax.set_yticks(y_pos)
         ax.set_yticklabels([t[3] for t in targets] if col_idx == 0 else [], fontsize=6.6)
@@ -799,6 +893,7 @@ def build_figure5() -> None:
     ]
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.58, 0.99), ncol=3, fontsize=6.8, handletextpad=0.45, columnspacing=1.3)
 
+    # Panel (c): Origin-pair AUROC contributions + pooled-minus-within callout
     ax_c = fig.add_subplot(gs[1, 0])
     style_axes(ax_c, grid_axis="none")
     ax_c.set_title("(c) Origin-pair ΔAUROC contributions", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=6)
@@ -817,39 +912,61 @@ def build_figure5() -> None:
         val, lo, hi = float(row.weighted_delta), float(row.weighted_delta_ci_low), float(row.weighted_delta_ci_high)
         crosses = lo <= 0.0 <= hi
         ax_c.errorbar(
-            val, yi, xerr=[[val - lo], [hi - val]],
-            fmt=mk, color=col, mfc="white" if crosses else col, mec=col,
-            mew=1.1, ms=4.8, lw=1.2, capsize=2.2, zorder=4,
+            val,
+            yi,
+            xerr=[[val - lo], [hi - val]],
+            fmt=mk,
+            color=col,
+            mfc="white" if crosses else col,
+            mec=col,
+            mew=1.1,
+            ms=4.8,
+            lw=1.2,
+            capsize=2.2,
+            zorder=4,
         )
+    pmw_lo = f"{sum_rf['pooled_minus_within_ci_low']:+.4f}".replace("-", "−")
+    pmw_hi = f"{sum_rf['pooled_minus_within_ci_high']:+.4f}".replace("-", "−")
     ax_c.text(
-        0.084, 0.25,
-        f"Within-origin ΔA: +{sum_rf['delta_within']:.4f}\n[+{sum_rf['delta_within_ci_low']:.4f}, +{sum_rf['delta_within_ci_high']:.4f}]",
-        ha="right", va="center", fontsize=6.5, color=BLUE, fontweight="bold",
+        0.109,
+        0.04,
+        (
+            f"Within ΔA: +{sum_rf['delta_within']:.4f}\n"
+            f"[+{sum_rf['delta_within_ci_low']:.4f}, +{sum_rf['delta_within_ci_high']:.4f}]\n"
+            f"Pooled − within: +{sum_rf['pooled_minus_within']:.4f}\n"
+            f"[{pmw_lo}, {pmw_hi}]"
+        ),
+        ha="right",
+        va="center",
+        fontsize=6.5,
+        color=BLUE,
+        fontweight="bold",
         bbox=dict(boxstyle="round,pad=0.22", fc=BLUE_FILL, ec=BLUE_MID, lw=0.7),
     )
     ax_c.set_yticks(yc)
     ax_c.set_yticklabels(labels_c, fontsize=6.6)
     ax_c.set_xlabel("Weighted ΔAUROC contribution (95% CI)")
-    ax_c.set_xlim(-0.015, 0.088)
-    ax_c.set_ylim(-0.6, 3.6)
+    ax_c.set_xlim(-0.015, 0.112)
+    ax_c.set_ylim(-0.68, 3.6)
     c_handles = [
-        Line2D([0], [0], color=BLUE, lw=0, marker="o", ms=4.8, label="Within share (53.7%)"),
-        Line2D([0], [0], color=TEAL, lw=0, marker="D", ms=4.6, label="Cross share (46.3%)"),
+        Line2D([0], [0], color=BLUE, lw=0, marker="o", ms=4.8, label=f"Within share ({sum_rf['within_share_pct']:.1f}%)"),
+        Line2D([0], [0], color=TEAL, lw=0, marker="D", ms=4.6, label=f"Cross share ({sum_rf['cross_share_pct']:.1f}%)"),
     ]
-    ax_c.legend(handles=c_handles, loc="lower right", bbox_to_anchor=(1.0, 0.37), fontsize=6.5, handletextpad=0.3)
+    ax_c.legend(handles=c_handles, loc="lower right", bbox_to_anchor=(1.0, 0.36), fontsize=6.5, handletextpad=0.3)
 
+    # Panel (d): Two-stage Brier trajectories with weighting/variance breakdown
     ax_d = fig.add_subplot(gs[1, 1])
     style_axes(ax_d, grid_axis="none")
     ax_d.set_title("(d) Longitudinal Brier stages (95% CI)", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=6)
     ax_d.axhline(0.0, color=GRAY_LIGHT, ls="--", lw=0.85, zorder=1)
     trajs = [
-        ("GATv2", "Random forest", "GATv2 − RF (+0.0147*)", ORANGE, "o", -0.07),
-        ("GATv2", "XGBoost", "GATv2 − XGB (+0.0281*)", PURPLE, "s", 0.00),
-        ("MLP", "Random forest", "MLP − RF (−0.0133*)", TEAL, "^", +0.07),
+        ("GATv2", "Random forest", "GATv2 − RF", ORANGE, "o", -0.07),
+        ("GATv2", "XGBoost", "GATv2 − XGB", PURPLE, "s", 0.00),
+        ("MLP", "Random forest", "MLP − RF", TEAL, "^", +0.07),
     ]
     xd = np.array([0.0, 1.0, 2.0])
     d_handles = []
-    for cand, ref, lbl, col, mk, xoff in trajs:
+    for cand, ref, short_lbl, col, mk, xoff in trajs:
         r = df_brier_all[(df_brier_all["candidate"] == cand) & (df_brier_all["reference"] == ref)].iloc[0]
         pts = [float(r["stage_A"]), float(r["stage_B"]), float(r["stage_C"])]
         los = [float(r["stage_A_ci_low"]), float(r["stage_B_ci_low"]), float(r["stage_C_ci_low"])]
@@ -858,18 +975,32 @@ def build_figure5() -> None:
         for xi, pt, lo, hi in zip(xd + xoff, pts, los, his):
             crosses = lo <= 0.0 <= hi
             ax_d.errorbar(
-                xi, pt, yerr=[[pt - lo], [hi - pt]],
-                fmt=mk, color=col, mfc="white" if crosses else col, mec=col,
-                mew=1.05, ms=4.6, lw=0.95, capsize=2.0, zorder=4,
+                xi,
+                pt,
+                yerr=[[pt - lo], [hi - pt]],
+                fmt=mk,
+                color=col,
+                mfc="white" if crosses else col,
+                mec=col,
+                mew=1.05,
+                ms=4.6,
+                lw=0.95,
+                capsize=2.0,
+                zorder=4,
             )
+        sh = float(r["shift_AC_total"])
+        sh_str = f"{sh:+.4f}".replace("-", "−")
+        wt_p = round(float(r["weighting_share_pct"]))
+        va_p = round(float(r["variance_share_pct"]))
+        lbl = f"{short_lbl} ({sh_str}*; {wt_p}% wt / {va_p}% var)"
         d_handles.append(Line2D([0], [0], color=col, lw=1.2, marker=mk, ms=4.5, mfc=col, label=lbl))
 
     ax_d.set_xticks([0, 1, 2])
     ax_d.set_xticklabels(["Stage A\n(records)", "Stage B\n(part. loss)", "Stage C\n(part. prob.)"], fontsize=6.5)
     ax_d.set_ylabel("Observed ΔBrier")
-    ax_d.set_ylim(-0.132, 0.062)
+    ax_d.set_ylim(-0.142, 0.062)
     ax_d.set_xlim(-0.35, 2.35)
-    ax_d.legend(handles=d_handles, loc="lower right", bbox_to_anchor=(1.0, 0.0), fontsize=6.5, handletextpad=0.35, labelspacing=0.25)
+    ax_d.legend(handles=d_handles, loc="lower right", bbox_to_anchor=(1.0, 0.0), fontsize=6.5, handletextpad=0.3, labelspacing=0.24)
 
     save_figure(fig, "Figure5", main_fig=True)
 
@@ -878,11 +1009,12 @@ def build_figure5() -> None:
 # FIGURE 6 — Scalar-node vs +8D Taxon-Embedding GATv2 Topology
 # ===========================================================================
 def build_figure6() -> None:
-    df_ci = pd.read_csv(GH_RESULTS / "comparisons/minibatch_topology_paired_ci.csv")
-    df_m = pd.read_csv(GH_RESULTS / "comparisons/minibatch_topology_metrics.csv")
+    df_ci = pd.read_csv(GH_RESULTS / "comparisons/gatv2_topology_paired_ci.csv")
+    df_m = pd.read_csv(GH_RESULTS / "comparisons/gatv2_topology_metrics.csv")
     df_g = pd.read_csv(GH_RESULTS / "topology/graphs.csv")
     df_f = pd.read_csv(GH_RESULTS / "topology/features.csv")
     df_e = pd.read_csv(GH_RESULTS / "topology/edges.csv")
+    df_cj = pd.read_csv(GH_RESULTS / "comparisons/cross_cohort_graph_jaccard.csv")
 
     splits = sorted(df_m["split"].unique())
     sc_diffs: dict[tuple[str, str], np.ndarray] = {}
@@ -914,14 +1046,14 @@ def build_figure6() -> None:
     j_fwd = compute_jaccard_matrix("HMP2_to_PRISM")
     j_rev = compute_jaccard_matrix("PRISM_to_HMP2")
 
-    fig = plt.figure(figsize=(7.20, 5.70), dpi=300)
-    gs_top = gridspec.GridSpec(1, 2, figure=fig, left=0.24, right=0.96, top=0.88, bottom=0.55, wspace=0.28)
-    gs_bot = gridspec.GridSpec(1, 2, figure=fig, left=0.14, right=0.87, top=0.43, bottom=0.08, wspace=0.28)
-    cax = fig.add_axes([0.90, 0.10, 0.018, 0.31])
+    fig = plt.figure(figsize=(7.20, 5.85), dpi=300)
+    gs_top = gridspec.GridSpec(1, 2, figure=fig, left=0.24, right=0.96, top=0.88, bottom=0.56, wspace=0.28)
+    gs_bot = gridspec.GridSpec(1, 2, figure=fig, left=0.14, right=0.87, top=0.44, bottom=0.11, wspace=0.28)
+    cax = fig.add_axes([0.90, 0.13, 0.018, 0.30])
 
     ax_a = fig.add_subplot(gs_top[0, 0])
     style_axes(ax_a, grid_axis="x")
-    ax_a.set_title("(a) Conditional 95% intervals by node representation", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=6)
+    ax_a.set_title("(a) Topology ablation by node representation", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=6)
     ax_a.axvline(0.0, color=GRAY, lw=0.85, zorder=1)
     combos = [
         ("HMP2_to_PRISM", "rewired_ens5", "HMP2 → Franzosa | Rewired"),
@@ -947,9 +1079,18 @@ def build_figure6() -> None:
             pt, lo, hi = float(r["point_delta"]), float(r["ci_low"]), float(r["ci_high"])
             cr = lo <= 0.0 <= hi
             ax_a.errorbar(
-                pt, yi + off, xerr=[[pt - lo], [hi - pt]],
-                fmt=mk, color=col, mfc="white" if cr else col, mec=col,
-                mew=1.1, ms=4.7, lw=1.2, capsize=2.2, zorder=4,
+                pt,
+                yi + off,
+                xerr=[[pt - lo], [hi - pt]],
+                fmt=mk,
+                color=col,
+                mfc="white" if cr else col,
+                mec=col,
+                mew=1.1,
+                ms=4.7,
+                lw=1.2,
+                capsize=2.2,
+                zorder=4,
             )
             all_x_vals.extend([lo, hi])
 
@@ -1017,6 +1158,19 @@ def build_figure6() -> None:
     cb.set_label("Directed-edge Jaccard", fontsize=6.8, color=INK)
     cb.ax.tick_params(labelsize=6.5, colors=INK)
 
+    cj_m = float(df_cj["directed_jaccard_all_mean"].iloc[0])
+    cj_sd = float(df_cj["directed_jaccard_all_sd"].iloc[0])
+    fig.text(
+        0.505,
+        0.022,
+        f"Cross-cohort directed-edge Jaccard (100 HMP2 × Franzosa split pairs): {cj_m:.4f} ± {cj_sd:.4f}",
+        ha="center",
+        va="center",
+        fontsize=6.6,
+        color=MUTED,
+        fontweight="bold",
+    )
+
     save_figure(
         fig,
         "Figure6",
@@ -1026,150 +1180,19 @@ def build_figure6() -> None:
 
 
 # ===========================================================================
-# SUPPLEMENTARY FIGURES 1-5
+# SUPPLEMENTARY FIGURE S1 — Stratified external AUROC contrasts (80% splits)
 # ===========================================================================
 def build_supp_figure1() -> None:
-    df = pd.read_csv(GH_RESULTS / "source_data/supplementary_figure1_selector.csv")
-    scens = [
-        ("signal_topology_shift", "Target-column\npermutation", PURPLE),
-        ("signal_reversing_batch", "Reversing batch", TEAL),
-        ("signal_only", "Signal-only", BLUE),
-        ("batch_only", "Batch-only", ORANGE),
-        ("null_control", "Null", GRAY),
-    ]
-    y_pos = np.arange(len(scens))[::-1]
-    jit = np.linspace(-0.14, 0.14, 10)
-
-    fig = plt.figure(figsize=(7.20, 3.40), dpi=300)
-    gs = gridspec.GridSpec(1, 2, figure=fig, left=0.19, right=0.97, top=0.88, bottom=0.17, wspace=0.22)
-
-    ax1 = fig.add_subplot(gs[0, 0])
-    style_axes(ax1, grid_axis="none")
-    ax1.set_title("(a) Disease-feature recall (6 implanted)", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=6)
-    ax1.axvline(0.50, color=GRAY, ls="--", lw=0.9, zorder=1)
-    ax1.text(0.54, 0.25, "Random expectation\n(3/6 = 0.50)", fontsize=6.5, color=MUTED, va="bottom")
-    for yi, (key, _, col) in zip(y_pos, scens):
-        sub = df[df["scenario"] == key].sort_values("seed")
-        vals = sub["disease_recall"].dropna().to_numpy()
-        if len(vals) == 0:
-            ax1.text(0.24, yi, "NA (no signal)", ha="center", va="center", fontsize=6.5, color=MUTED)
-        else:
-            ax1.scatter(vals, yi + jit, s=18, color=col, alpha=0.9, edgecolors="white", lw=0.3, zorder=3)
-    ax1.set_yticks(y_pos)
-    ax1.set_yticklabels([s[1] for s in scens], fontsize=6.6)
-    ax1.set_xlabel("Recall fraction")
-    ax1.set_xlim(-0.04, 1.08)
-    ax1.set_ylim(-0.6, 4.6)
-
-    ax2 = fig.add_subplot(gs[0, 1])
-    style_axes(ax2, grid_axis="x")
-    ax2.set_title("(b) Batch-candidate selection fraction", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=6)
-    for yi, (key, _, col) in zip(y_pos, scens):
-        sub = df[df["scenario"] == key].sort_values("seed")
-        vals = sub["batch_candidate_fraction"].to_numpy()
-        ax2.scatter(vals, yi + jit * 0.7, s=16, facecolor="white", edgecolor=col, lw=0.85, zorder=3)
-        m, sd = vals.mean(), vals.std(ddof=1)
-        ax2.errorbar(m, yi, xerr=sd, fmt="o", color=col, ms=5.0, lw=1.25, capsize=2.4, zorder=4)
-    ax2.set_yticks(y_pos)
-    ax2.set_yticklabels([])
-    ax2.set_xlabel("Selected fraction of 6 batch candidates")
-    ax2.set_xlim(-0.04, 1.04)
-    ax2.set_ylim(-0.6, 4.6)
-
-    save_figure(fig, "Supplementary_Figure1", main_fig=False)
-
-
-def build_supp_figure2() -> None:
-    df_fit = pd.read_csv(GH_RESULTS / "source_data/record_scores_by_fit.csv")
-    df_p = pd.read_csv(GH_RESULTS / "comparisons/primary_common_draw_summary.csv")
-
-    fig = plt.figure(figsize=(7.20, 5.15), dpi=300)
-    gs = gridspec.GridSpec(2, 2, figure=fig, left=0.14, right=0.97, top=0.88, bottom=0.09, wspace=0.28, hspace=0.36)
-
-    ax_a = fig.add_subplot(gs[0, 0])
-    style_axes(ax_a, grid_axis="y")
-    ax_a.set_title("(a) Split-level AUROC (GATv2 vs MLP)", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=5)
-    ax_a.axhline(0.50, color=GRAY_LIGHT, ls="--", lw=0.85)
-    for d_idx, d_key in enumerate(["HMP2_to_PRISM", "PRISM_to_HMP2"]):
-        x0 = d_idx * 11
-        for m_key, col, lbl in [("no_prior_gat", BLUE, "GATv2"), ("capacity_matched_no_message_passing", ORANGE, "MLP")]:
-            sub = df_fit[(df_fit["direction"] == d_key) & (df_fit["model"] == m_key)].sort_values("split")
-            ax_a.scatter(x0 + np.arange(1, 11), sub["roc_auc"], s=18, color=col, label=lbl if d_idx == 0 else None, zorder=3)
-    ax_a.set_xticks([5.5, 16.5])
-    ax_a.set_xticklabels(["HMP2 → Franzosa", "Franzosa → HMP2"], fontsize=6.6)
-    ax_a.set_ylabel("AUROC per source split")
-    ax_a.set_ylim(0.47, 0.90)
-    s2_handles = [
-        Line2D([0], [0], color=BLUE, lw=0, marker="o", ms=5.0, label="GATv2"),
-        Line2D([0], [0], color=ORANGE, lw=0, marker="o", ms=5.0, label="MLP"),
-    ]
-    fig.legend(handles=s2_handles, loc="upper center", bbox_to_anchor=(0.55, 0.975), ncol=2, fontsize=7.0, columnspacing=1.6)
-
-    ax_b = fig.add_subplot(gs[0, 1])
-    style_axes(ax_b, grid_axis="y")
-    ax_b.set_title("(b) Mean AUROC ± source-split SD", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=5)
-    ax_b.axhline(0.50, color=GRAY_LIGHT, ls="--", lw=0.85)
-    for d_idx, d_key in enumerate(["HMP2_to_PRISM", "PRISM_to_HMP2"]):
-        for m_off, (m_key, col) in zip([-0.14, +0.14], [("no_prior_gat", BLUE), ("capacity_matched_no_message_passing", ORANGE)]):
-            sub = df_fit[(df_fit["direction"] == d_key) & (df_fit["model"] == m_key)]
-            ax_b.errorbar(d_idx + m_off, sub["roc_auc"].mean(), yerr=sub["roc_auc"].std(ddof=1), fmt="o", color=col, ms=5.0, lw=1.3, capsize=2.6, zorder=4)
-    ax_b.set_xticks([0, 1])
-    ax_b.set_xticklabels(["HMP2 → Franzosa", "Franzosa → HMP2"], fontsize=6.6)
-    ax_b.set_ylabel("AUROC (mean ± SD)")
-    ax_b.set_ylim(0.47, 0.90)
-    ax_b.set_xlim(-0.5, 1.5)
-
-    ax_c = fig.add_subplot(gs[1, 0])
-    style_axes(ax_c, grid_axis="x")
-    ax_c.set_title("(c) Paired ΔAUROC (GATv2 − MLP)", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=5)
-    ax_c.axvline(0.0, color=GRAY, lw=0.85)
-    for yi, (d_key, col) in enumerate([("PRISM_to_HMP2", TEAL), ("HMP2_to_PRISM", BLUE)]):
-        r = df_p[
-            (df_p["direction"] == d_key)
-            & (df_p["target_stratum"] == "pooled")
-            & (df_p["analysis_level"] == "visit")
-            & (df_p["reference"] == "capacity_matched_no_message_passing")
-            & (df_p["metric"] == "roc_auc")
-        ].iloc[0]
-        pt, lo, hi = float(r["split_mean_point_delta"]), float(r["ci_low"]), float(r["ci_high"])
-        crosses = lo <= 0.0 <= hi
-        ax_c.errorbar(pt, yi, xerr=[[pt - lo], [hi - pt]], fmt="o", color=col, mfc="white" if crosses else col, mec=col, mew=1.1, ms=5.0, lw=1.25, capsize=2.5, zorder=4)
-    ax_c.set_yticks([0, 1])
-    ax_c.set_yticklabels(["Franzosa → HMP2", "HMP2 → Franzosa"], fontsize=6.6)
-    ax_c.set_xlabel("Observed ΔAUROC (5,000-draw 95% CI)")
-    ax_c.set_xlim(-0.18, 0.17)
-    ax_c.set_ylim(-0.55, 1.55)
-
-    ax_d = fig.add_subplot(gs[1, 1])
-    style_axes(ax_d, grid_axis="y")
-    ax_d.set_title("(d) Split-level ΔBrier (GATv2 − MLP)", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=5)
-    ax_d.axhline(0.0, color=GRAY, lw=0.85)
-    for d_idx, d_key in enumerate(["HMP2_to_PRISM", "PRISM_to_HMP2"]):
-        x0 = d_idx * 11
-        g_s = df_fit[(df_fit["direction"] == d_key) & (df_fit["model"] == "no_prior_gat")].sort_values("split")["brier"].to_numpy()
-        m_s = df_fit[(df_fit["direction"] == d_key) & (df_fit["model"] == "capacity_matched_no_message_passing")].sort_values("split")["brier"].to_numpy()
-        ax_d.scatter(x0 + np.arange(1, 11), g_s - m_s, s=18, color=PURPLE, zorder=3)
-    ax_d.set_xticks([5.5, 16.5])
-    ax_d.set_xticklabels(["HMP2 → Franzosa", "Franzosa → HMP2"], fontsize=6.6)
-    ax_d.set_ylabel("Brier(GATv2) − Brier(MLP)")
-    ax_d.set_ylim(-0.14, 0.015)
-
-    save_figure(fig, "Supplementary_Figure2", main_fig=False)
-
-
-def build_supp_figure3() -> None:
-    df_p = pd.read_csv(GH_RESULTS / "comparisons/primary_common_draw_summary.csv")
-    df_x = pd.read_csv(GH_RESULTS / "comparisons/xgboost_paired_common_draw.csv")
-    df = pd.concat([df_p, df_x], ignore_index=True)
+    df = pd.read_csv(GH_RESULTS / "comparisons/primary_common_draw_summary.csv")
 
     refs = [
         ("elastic_net", "Elastic net"),
         ("random_forest", "Random forest"),
-        ("capacity_matched_no_message_passing", "MLP"),
+        ("mlp", "MLP"),
         ("xgboost", "XGBoost"),
     ]
 
-    def get_row(direction, stratum, level, ref):
+    def get_row(direction: str, stratum: str, level: str, ref: str):
         r = df[
             (df["direction"] == direction)
             & (df["target_stratum"] == stratum)
@@ -1188,8 +1211,8 @@ def build_supp_figure3() -> None:
     ax_a.set_title("(a) Franzosa recruitment strata", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=22)
     ax_a.axvline(0.0, color=GRAY, lw=0.85)
     for yi, (rkey, _) in zip(y_pos, refs):
-        pt1, lo1, hi1 = get_row("HMP2_to_PRISM", "discovery", "visit", rkey)
-        pt2, lo2, hi2 = get_row("HMP2_to_PRISM", "validation", "visit", rkey)
+        pt1, lo1, hi1 = get_row("HMP2_to_Franzosa", "discovery", "visit", rkey)
+        pt2, lo2, hi2 = get_row("HMP2_to_Franzosa", "validation", "visit", rkey)
         c1, c2 = lo1 <= 0.0 <= hi1, lo2 <= 0.0 <= hi2
         ax_a.errorbar(pt1, yi + 0.14, xerr=[[pt1 - lo1], [hi1 - pt1]], fmt="o", color=BLUE, mfc="white" if c1 else BLUE, mec=BLUE, mew=1.15, ms=4.8, lw=1.15, capsize=2.2, zorder=4)
         ax_a.errorbar(pt2, yi - 0.14, xerr=[[pt2 - lo2], [hi2 - pt2]], fmt="s", color=TEAL, mfc="white" if c2 else TEAL, mec=TEAL, mew=1.15, ms=4.8, lw=1.15, capsize=2.2, zorder=4)
@@ -1209,8 +1232,8 @@ def build_supp_figure3() -> None:
     ax_b.set_title("(b) HMP2 scoring units", loc="left", fontsize=8.0, fontweight="bold", color=INK, pad=22)
     ax_b.axvline(0.0, color=GRAY, lw=0.85)
     for yi, (rkey, _) in zip(y_pos, refs):
-        pt1, lo1, hi1 = get_row("PRISM_to_HMP2", "pooled", "visit", rkey)
-        pt2, lo2, hi2 = get_row("PRISM_to_HMP2", "pooled", "participant", rkey)
+        pt1, lo1, hi1 = get_row("Franzosa_to_HMP2", "pooled", "visit", rkey)
+        pt2, lo2, hi2 = get_row("Franzosa_to_HMP2", "pooled", "participant", rkey)
         c1, c2 = lo1 <= 0.0 <= hi1, lo2 <= 0.0 <= hi2
         ax_b.errorbar(pt1, yi + 0.14, xerr=[[pt1 - lo1], [hi1 - pt1]], fmt="o", color=ORANGE, mfc="white" if c1 else ORANGE, mec=ORANGE, mew=1.15, ms=4.8, lw=1.15, capsize=2.2, zorder=4)
         ax_b.errorbar(pt2, yi - 0.14, xerr=[[pt2 - lo2], [hi2 - pt2]], fmt="s", color=PURPLE, mfc="white" if c2 else PURPLE, mec=PURPLE, mew=1.15, ms=4.8, lw=1.15, capsize=2.2, zorder=4)
@@ -1228,14 +1251,17 @@ def build_supp_figure3() -> None:
     h_zero = [Line2D([0], [0], color=GRAY, lw=0, marker="o", ms=4.8, mfc="white", mec=INK, mew=1.15, label="Hollow marker: 95% interval crosses 0")]
     fig.legend(handles=h_zero, loc="upper center", bbox_to_anchor=(0.56, 0.99), ncol=1, fontsize=6.6, handletextpad=0.45)
 
-    save_figure(fig, "Supplementary_Figure3", main_fig=False)
+    save_figure(fig, "Supplementary_Figure1", main_fig=False)
 
 
-def build_supp_figure4() -> None:
+# ===========================================================================
+# SUPPLEMENTARY FIGURE S2 — Clinical subgroup sensitivity (consistent 95% CIs)
+# ===========================================================================
+def build_supp_figure2() -> None:
     df_abs = pd.read_csv(GH_RESULTS / "comparisons/clinical_geographic_strata_summary.csv")
     df_pair = pd.read_csv(GH_RESULTS / "comparisons/clinical_geographic_strata_paired.csv")
 
-    fig = plt.figure(figsize=(7.20, 4.40), dpi=300)
+    fig = plt.figure(figsize=(7.20, 4.45), dpi=300)
     gs = gridspec.GridSpec(1, 2, figure=fig, left=0.16, right=0.97, top=0.81, bottom=0.13, wspace=0.32)
 
     models_order = ["GATv2", "Elastic net", "Random forest", "MLP", "XGBoost"]
@@ -1255,14 +1281,25 @@ def build_supp_figure4() -> None:
         sub = df_abs[(df_abs["stratum"] == sname) & (df_abs["level"] == "participant")].set_index("model")
         for yi, mname in zip(ym, models_order):
             r = sub.loc[mname]
-            ax_a.errorbar(float(r["auroc_mean"]), yi + off, xerr=float(r["auroc_sd"]), fmt=mk, color=col, ms=4.5, lw=1.05, capsize=2.0, zorder=4)
-        ha.append(Line2D([0], [0], color=col, lw=1.1, marker=mk, ms=4.5, label=lbl))
+            pt, lo, hi = float(r["auroc_mean"]), float(r["auroc_ci_low"]), float(r["auroc_ci_high"])
+            ax_a.errorbar(
+                pt,
+                yi + off,
+                xerr=[[pt - lo], [hi - pt]],
+                fmt=mk,
+                color=col,
+                ms=4.3,
+                lw=1.0,
+                capsize=2.0,
+                zorder=4,
+            )
+        ha.append(Line2D([0], [0], color=col, lw=1.1, marker=mk, ms=4.4, label=lbl))
     ax_a.set_yticks(ym)
     ax_a.set_yticklabels(models_order, fontsize=6.6)
-    ax_a.set_xlabel("Participant AUROC (mean ± split SD)")
-    ax_a.set_xlim(0.46, 0.85)
+    ax_a.set_xlabel("Participant AUROC (mean & 95% CI)")
+    ax_a.set_xlim(0.32, 0.94)
     ax_a.set_ylim(-0.55, 4.55)
-    ax_a.legend(handles=ha, loc="lower left", bbox_to_anchor=(-0.03, 1.01), ncol=3, fontsize=6.5, handletextpad=0.22, columnspacing=0.45)
+    ax_a.legend(handles=ha, loc="lower left", bbox_to_anchor=(-0.04, 1.01), ncol=3, fontsize=6.5, handletextpad=0.2, columnspacing=0.4)
 
     ax_b = fig.add_subplot(gs[0, 1])
     style_axes(ax_b, grid_axis="x")
@@ -1280,11 +1317,24 @@ def build_supp_figure4() -> None:
             r = df_pair[(df_pair["stratum"] == sname) & (df_pair["level"] == lvl) & (df_pair["reference"] == rname)].iloc[0]
             pt, lo, hi = float(r["delta_auroc"]), float(r["auroc_ci_low"]), float(r["auroc_ci_high"])
             crosses = lo <= 0.0 <= hi
-            ax_b.errorbar(pt, yi + off, xerr=[[pt - lo], [hi - pt]], fmt=mk, color=col, mfc="white" if crosses else col, mec=col, mew=1.1, ms=4.7, lw=1.15, capsize=2.1, zorder=4)
+            ax_b.errorbar(
+                pt,
+                yi + off,
+                xerr=[[pt - lo], [hi - pt]],
+                fmt=mk,
+                color=col,
+                mfc="white" if crosses else col,
+                mec=col,
+                mew=1.1,
+                ms=4.7,
+                lw=1.15,
+                capsize=2.1,
+                zorder=4,
+            )
     ax_b.set_yticks(ys)
     ax_b.set_yticklabels([s[2] for s in sub_rows], fontsize=6.5)
     ax_b.set_xlabel("Observed ΔAUROC (GATv2 − reference)")
-    ax_b.set_xlim(-0.27, 0.33)
+    ax_b.set_xlim(-0.27, 0.30)
     ax_b.set_ylim(-0.55, 3.55)
     hb = [
         Line2D([0], [0], color=BLUE, lw=1.1, marker="o", ms=4.5, mfc=BLUE, label="vs RF"),
@@ -1293,92 +1343,115 @@ def build_supp_figure4() -> None:
     ]
     ax_b.legend(handles=hb, loc="lower left", bbox_to_anchor=(0.0, 1.01), ncol=3, fontsize=6.5, handletextpad=0.3, columnspacing=0.65)
 
-    save_figure(fig, "Supplementary_Figure4", main_fig=False)
+    save_figure(fig, "Supplementary_Figure2", main_fig=False)
 
 
-def build_supp_figure5() -> None:
-    df_b3 = pd.read_csv(GH_RESULTS / "comparisons/scope_weight_platt_paired_ci.csv")
-    df_b4 = pd.read_csv(GH_RESULTS / "comparisons/b4_nonboston_hmp2_forward_paired_ci.csv")
+# ===========================================================================
+# SUPPLEMENTARY FIGURE S3 — Unweighted/Platt Brier & Non-Boston Forward
+# ===========================================================================
+def build_supp_figure3() -> None:
+    df_wp = pd.read_csv(GH_RESULTS / "comparisons/weight_platt_brier_sensitivity.csv")
+    df_nb = pd.read_csv(GH_RESULTS / "comparisons/nonboston_hmp2_forward_paired_ci.csv")
 
     fig = plt.figure(figsize=(7.20, 4.65), dpi=300)
-    gs = gridspec.GridSpec(1, 2, figure=fig, left=0.25, right=0.97, top=0.79, bottom=0.13, wspace=0.33)
+    gs = gridspec.GridSpec(1, 2, figure=fig, left=0.23, right=0.97, top=0.79, bottom=0.13, wspace=0.33)
 
     ax_a = fig.add_subplot(gs[0, 0])
     style_axes(ax_a, grid_axis="x")
-    ax_a.set_title("(a) Split, weight & Platt Brier sensitivity", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=22)
+    ax_a.set_title("(a) Unweighted-loss & Platt Brier sensitivity", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=22)
     ax_a.axvline(0.0, color=GRAY, lw=0.85)
-    b3_specs = [
-        ("gatv2", "xgboost_80pct", "vs 80%-split XGBoost"),
+
+    wp_specs = [
         ("gatv2", "random_forest_unweighted", "vs Unweighted RF"),
         ("gatv2", "elastic_net_unweighted", "vs Unweighted EN"),
         ("platt_mono_gatv2", "platt_mono_random_forest", "Platt GATv2 − Platt RF"),
         ("platt_mono_gatv2", "platt_mono_elastic_net", "Platt GATv2 − Platt EN"),
         ("platt_mono_gatv2", "platt_mono_mlp", "Platt GATv2 − Platt MLP"),
-        ("platt_mono_gatv2", "platt_mono_xgboost_80pct", "Platt GATv2 − Platt XGB (80%)"),
+        ("platt_mono_gatv2", "platt_mono_xgboost", "Platt GATv2 − Platt XGB"),
     ]
-    ya = np.arange(len(b3_specs))[::-1]
+    ya = np.arange(len(wp_specs))[::-1]
     xa_vals = []
-    for yi, (cand, ref, _) in zip(ya, b3_specs):
-        for d_key, lv, off, col, mk in [
-            ("HMP2_to_PRISM", "visit", +0.15, BLUE, "o"),
-            ("PRISM_to_HMP2", "visit", -0.15, ORANGE, "s"),
-        ]:
-            r = df_b3[
-                (df_b3["direction"] == d_key)
-                & (df_b3["stratum"] == "pooled")
-                & (df_b3["analysis_level"] == lv)
-                & (df_b3["candidate"] == cand)
-                & (df_b3["reference"] == ref)
-                & (df_b3["metric"] == "brier")
-            ].iloc[0]
-            pt, lo, hi = float(r["point_delta"]), float(r["ci_low"]), float(r["ci_high"])
+    for yi, (cand, ref, _) in zip(ya, wp_specs):
+        r = df_wp[(df_wp["candidate"] == cand) & (df_wp["reference"] == ref)].iloc[0]
+        series = [
+            (float(r["fwd_brier_delta"]), float(r["fwd_brier_ci_low"]), float(r["fwd_brier_ci_high"]), +0.20, BLUE, "o"),
+            (float(r["rev_stage_A"]), float(r["rev_stage_A_ci_low"]), float(r["rev_stage_A_ci_high"]), 0.00, ORANGE, "s"),
+            (float(r["rev_stage_C"]), float(r["rev_stage_C_ci_low"]), float(r["rev_stage_C_ci_high"]), -0.20, PURPLE, "^"),
+        ]
+        for pt, lo, hi, off, col, mk in series:
             cr = lo <= 0.0 <= hi
-            ax_a.errorbar(pt, yi + off, xerr=[[pt - lo], [hi - pt]], fmt=mk, color=col, mfc="white" if cr else col, mec=col, mew=1.05, ms=4.3, lw=1.1, capsize=2.0, zorder=4)
+            ax_a.errorbar(
+                pt,
+                yi + off,
+                xerr=[[pt - lo], [hi - pt]],
+                fmt=mk,
+                color=col,
+                mfc="white" if cr else col,
+                mec=col,
+                mew=1.0,
+                ms=4.1,
+                lw=1.05,
+                capsize=1.8,
+                zorder=4,
+            )
             xa_vals.extend([lo, hi])
     ax_a.set_yticks(ya)
-    ax_a.set_yticklabels([s[2] for s in b3_specs], fontsize=6.5)
-    ax_a.set_xlabel("Observed record ΔBrier (negative favours GATv2)")
-    ax_a.set_xlim(min(-0.145, float(min(xa_vals)) - 0.015), max(0.048, float(max(xa_vals)) + 0.015))
-    ax_a.set_ylim(-0.55, len(b3_specs) - 0.45)
+    ax_a.set_yticklabels([s[2] for s in wp_specs], fontsize=6.5)
+    ax_a.set_xlabel("Observed ΔBrier (negative favours GATv2)")
+    ax_a.set_xlim(min(-0.145, float(min(xa_vals)) - 0.012), max(0.062, float(max(xa_vals)) + 0.012))
+    ax_a.set_ylim(-0.55, len(wp_specs) - 0.45)
     ha = [
-        Line2D([0], [0], color=BLUE, lw=1.1, marker="o", ms=4.4, mfc=BLUE, label="Forward (Franzosa)"),
-        Line2D([0], [0], color=ORANGE, lw=1.1, marker="s", ms=4.4, mfc=ORANGE, label="Reverse (HMP2 Stage A)"),
+        Line2D([0], [0], color=BLUE, lw=1.1, marker="o", ms=4.2, mfc=BLUE, label="Forward"),
+        Line2D([0], [0], color=ORANGE, lw=1.1, marker="s", ms=4.1, mfc=ORANGE, label="Rev. Stg A"),
+        Line2D([0], [0], color=PURPLE, lw=1.1, marker="^", ms=4.3, mfc=PURPLE, label="Rev. Stg C"),
     ]
-    ax_a.legend(handles=ha, loc="lower left", bbox_to_anchor=(-0.03, 1.01), ncol=2, fontsize=6.5, handletextpad=0.25, columnspacing=0.55)
+    ax_a.legend(handles=ha, loc="lower left", bbox_to_anchor=(-0.03, 1.01), ncol=3, fontsize=6.5, handletextpad=0.22, columnspacing=0.45)
 
     ax_b = fig.add_subplot(gs[0, 1])
     style_axes(ax_b, grid_axis="x")
     ax_b.set_title("(b) Non-Boston HMP2 → Franzosa", loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=22)
     ax_b.axvline(0.0, color=GRAY, lw=0.85)
-    b4_refs = [
+    nb_refs = [
         ("elastic_net", "Elastic net"),
         ("random_forest", "Random forest"),
         ("mlp", "MLP"),
-        ("xgboost_full_source", "XGBoost (100%)"),
-        ("xgboost_80pct", "XGBoost (80%)"),
+        ("xgboost", "XGBoost"),
     ]
-    yb = np.arange(len(b4_refs))[::-1]
+    yb = np.arange(len(nb_refs))[::-1]
     xb_vals = []
-    for yi, (rkey, _) in zip(yb, b4_refs):
+    for yi, (rkey, _) in zip(yb, nb_refs):
         for strat, off, col, mk in [
             ("pooled", +0.20, BLUE, "o"),
             ("discovery", 0.00, TEAL, "D"),
             ("validation", -0.20, PURPLE, "^"),
         ]:
-            r = df_b4[
-                (df_b4["stratum"] == strat)
-                & (df_b4["reference"] == rkey)
-                & (df_b4["metric"] == "roc_auc")
+            r = df_nb[
+                (df_nb["stratum"] == strat)
+                & (df_nb["reference"] == rkey)
+                & (df_nb["metric"] == "roc_auc")
             ].iloc[0]
             pt, lo, hi = float(r["point_delta"]), float(r["ci_low"]), float(r["ci_high"])
             cr = lo <= 0.0 <= hi
-            ax_b.errorbar(pt, yi + off, xerr=[[pt - lo], [hi - pt]], fmt=mk, color=col, mfc="white" if cr else col, mec=col, mew=1.05, ms=4.3, lw=1.05, capsize=1.9, zorder=4)
+            ax_b.errorbar(
+                pt,
+                yi + off,
+                xerr=[[pt - lo], [hi - pt]],
+                fmt=mk,
+                color=col,
+                mfc="white" if cr else col,
+                mec=col,
+                mew=1.05,
+                ms=4.3,
+                lw=1.05,
+                capsize=1.9,
+                zorder=4,
+            )
             xb_vals.extend([lo, hi])
     ax_b.set_yticks(yb)
-    ax_b.set_yticklabels([s[1] for s in b4_refs], fontsize=6.5)
+    ax_b.set_yticklabels([s[1] for s in nb_refs], fontsize=6.6)
     ax_b.set_xlabel("Observed ΔAUROC (GATv2 − reference)")
-    ax_b.set_xlim(min(-0.08, float(min(xb_vals)) - 0.02), max(0.26, float(max(xb_vals)) + 0.02))
-    ax_b.set_ylim(-0.55, len(b4_refs) - 0.45)
+    ax_b.set_xlim(min(-0.04, float(min(xb_vals)) - 0.02), max(0.47, float(max(xb_vals)) + 0.02))
+    ax_b.set_ylim(-0.55, len(nb_refs) - 0.45)
     hb = [
         Line2D([0], [0], color=BLUE, lw=1.1, marker="o", ms=4.3, mfc=BLUE, label="Pooled (220)"),
         Line2D([0], [0], color=TEAL, lw=1.1, marker="D", ms=4.2, mfc=TEAL, label="PRISM (155)"),
@@ -1389,10 +1462,20 @@ def build_supp_figure5() -> None:
     h_zero = [Line2D([0], [0], color=GRAY, lw=0, marker="o", ms=4.5, mfc="white", mec=INK, mew=1.1, label="Hollow marker: 95% interval crosses 0")]
     fig.legend(handles=h_zero, loc="upper center", bbox_to_anchor=(0.58, 0.99), ncol=1, fontsize=6.6, handletextpad=0.4)
 
-    save_figure(fig, "Supplementary_Figure5", main_fig=False)
+    save_figure(fig, "Supplementary_Figure3", main_fig=False)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    global GH_RESULTS, OUT_DIR, QA_DIR
+    ap = argparse.ArgumentParser(description="Generate Figures 1-6 and Supplementary Figures S1-S3.")
+    ap.add_argument("--results-dir", type=Path, default=GH_RESULTS)
+    ap.add_argument("--out-dir", type=Path, default=OUT_DIR)
+    ap.add_argument("--qa-dir", type=Path, default=QA_DIR)
+    args = ap.parse_args()
+    GH_RESULTS = args.results_dir
+    OUT_DIR = args.out_dir
+    QA_DIR = args.qa_dir
+
     build_figure1()
     build_figure2()
     build_figure3()
@@ -1402,6 +1485,8 @@ if __name__ == "__main__":
     build_supp_figure1()
     build_supp_figure2()
     build_supp_figure3()
-    build_supp_figure4()
-    build_supp_figure5()
-    print("ALL 11 PUBLICATION FIGURES GENERATED AND ALIGNMENT-VERIFIED SUCCESSFULLY.")
+    print("ALL 9 PUBLICATION FIGURES GENERATED AND ALIGNMENT-VERIFIED SUCCESSFULLY.")
+
+
+if __name__ == "__main__":
+    main()

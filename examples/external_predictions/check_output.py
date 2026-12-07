@@ -13,7 +13,7 @@ def load_scores(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="CSV produced by score_fixed_predictions.py")
+    parser.add_argument("output", type=Path, help="CSV produced by score_predictions.py")
     args = parser.parse_args()
     expected = load_scores(Path(__file__).with_name("expected_scores.csv"))
     actual = load_scores(args.output)

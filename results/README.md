@@ -1,14 +1,11 @@
 # Study results
 
-The [display index](display_sources.csv) links each figure and table to the data and programs used for its reported quantities.
+[display_sources.csv](display_sources.csv) links each of the 24 manuscript and supplementary displays to its data and scripts.
 
 | Directory | Contents |
 | --- | --- |
-| [comparisons](comparisons/) | Performance by target, source fit and scoring unit. Joint intervals resample target participants across ten source fits. |
-| [source_data](source_data/) | Cohort denominators, shared taxa, model scores, source-pair AUROC contributions and participant-weighted Brier comparisons. |
-| [controls](controls/) | Known-truth rules and each seed's decision. |
-| [topology](topology/) | Directed graph inputs, taxon node orders and fit-specific scores for graph-topology ablations and overlap analyses. |
-
-In the topology data, `graph_id` joins `edges.csv` to `graphs.csv`. Source and target are zero-based, directed node indices. Use the direction and split to resolve node indices in `features.csv`. Join to `edge_ablation_metrics.csv` on direction, split, graph condition and rewiring seed. Each direction and split has one Spearman graph, five rewired graphs and one self-loop graph.
-
-The [verification commands](../repro/README.md) check graph identities against the recorded training results, compare edge constraints and rebuild taxon-aligned overlaps. The [training configurations](../repro/audits/training_configuration.json) document the classifier hyperparameters and graph-topology ablations.
+| [predictions](predictions/) | De-identified 92,300-row external prediction table across all five 80%-split classifiers, both transfer directions and ten source splits. |
+| [comparisons](comparisons/) | Target-specific summaries, 10-pair AUROC and longitudinal Brier decompositions, Platt calibration audits, clinical strata, direct origin transfers, update-budget controls and GATv2 topology ablations. |
+| [source_data](source_data/) | Cohort manifests, retained abundance mass, split isolation audits, 126-species summaries, 20/20-split recurring edges and synthetic control outputs. |
+| [controls](controls/) | Known-truth criteria and per-seed evaluations. |
+| [topology](topology/) | Directed graph inputs, split-specific taxon node orders and overlap summaries. |

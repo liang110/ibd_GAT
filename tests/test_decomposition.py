@@ -115,9 +115,9 @@ def test_decompose_predictions_cli_on_toy_example():
         sys.executable,
         str(ROOT / "scripts/decompose_predictions.py"),
         "--predictions",
-        str(ROOT / "examples/fixed_predictions/predictions.csv"),
+        str(ROOT / "examples/external_predictions/predictions.csv"),
         "--target-manifest",
-        str(ROOT / "examples/fixed_predictions/targets.csv"),
+        str(ROOT / "examples/external_predictions/targets.csv"),
         "--candidate",
         "procedure_a",
         "--reference",
@@ -131,7 +131,7 @@ def test_decompose_predictions_cli_on_toy_example():
 
 
 def test_decompose_cli_rejects_missing_manifest_record(tmp_path):
-    preds = (ROOT / "examples/fixed_predictions/predictions.csv").read_text(encoding="utf-8").splitlines()
+    preds = (ROOT / "examples/external_predictions/predictions.csv").read_text(encoding="utf-8").splitlines()
     filtered = [line for line in preds if ",r12," not in line]
     p_file = tmp_path / "preds_missing.csv"
     p_file.write_text("\n".join(filtered) + "\n", encoding="utf-8")
@@ -141,7 +141,7 @@ def test_decompose_cli_rejects_missing_manifest_record(tmp_path):
         "--predictions",
         str(p_file),
         "--target-manifest",
-        str(ROOT / "examples/fixed_predictions/targets.csv"),
+        str(ROOT / "examples/external_predictions/targets.csv"),
         "--candidate",
         "procedure_a",
         "--reference",
@@ -155,7 +155,7 @@ def test_decompose_cli_rejects_missing_manifest_record(tmp_path):
 
 
 def test_decompose_cli_rejects_manifest_label_conflict(tmp_path):
-    preds = (ROOT / "examples/fixed_predictions/predictions.csv").read_text(encoding="utf-8")
+    preds = (ROOT / "examples/external_predictions/predictions.csv").read_text(encoding="utf-8")
     corrupted = preds.replace("toy_source_to_target,1,procedure_a,r01,p01,1,", "toy_source_to_target,1,procedure_a,r01,p01,0,")
     p_file = tmp_path / "preds_bad_outcome.csv"
     p_file.write_text(corrupted, encoding="utf-8")
@@ -165,7 +165,7 @@ def test_decompose_cli_rejects_manifest_label_conflict(tmp_path):
         "--predictions",
         str(p_file),
         "--target-manifest",
-        str(ROOT / "examples/fixed_predictions/targets.csv"),
+        str(ROOT / "examples/external_predictions/targets.csv"),
         "--candidate",
         "procedure_a",
         "--reference",
@@ -179,7 +179,7 @@ def test_decompose_cli_rejects_manifest_label_conflict(tmp_path):
 
 
 def test_decompose_cli_rejects_multiple_directions_without_filter(tmp_path):
-    preds = (ROOT / "examples/fixed_predictions/predictions.csv").read_text(encoding="utf-8").splitlines()
+    preds = (ROOT / "examples/external_predictions/predictions.csv").read_text(encoding="utf-8").splitlines()
     second_dir = [preds[0]] + preds[1:] + [line.replace("toy_source_to_target", "other_dir") for line in preds[1:]]
     p_file = tmp_path / "preds_multidir.csv"
     p_file.write_text("\n".join(second_dir) + "\n", encoding="utf-8")
@@ -246,7 +246,7 @@ def test_direction_aliases_and_known_truth_validation_runner():
         "--direction",
         "HMP2_to_Franzosa",
         "--candidate",
-        "no_prior_gat",
+        "gatv2",
         "--reference",
         "random_forest",
         "--mode",

@@ -1,10 +1,11 @@
-"""Graph attention classifier with mean pooling over taxon nodes."""
+"""Dynamic graph attention classifier (GATv2) with global mean pooling over taxon nodes."""
 from __future__ import annotations
 import torch
 from torch import nn
 from torch_geometric.nn import GATv2Conv, global_mean_pool
 
-class NoPriorGAT(nn.Module):
+
+class TaxonGATv2(nn.Module):
     def __init__(
         self,
         in_channels: int = 1,
@@ -35,3 +36,6 @@ class NoPriorGAT(nn.Module):
         x = torch.relu(self.conv1(x, edge_index))
         x = torch.relu(self.conv2(x, edge_index))
         return self.head(global_mean_pool(x, batch)).view(-1)
+
+
+NoPriorGAT = TaxonGATv2

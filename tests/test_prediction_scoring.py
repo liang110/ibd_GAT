@@ -10,8 +10,8 @@ import pytest
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 
 
-path = Path(__file__).resolve().parents[1] / "scripts" / "score_fixed_predictions.py"
-spec = importlib.util.spec_from_file_location("score_fixed_predictions", path)
+path = Path(__file__).resolve().parents[1] / "scripts" / "score_predictions.py"
+spec = importlib.util.spec_from_file_location("score_predictions", path)
 scorer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scorer)
 

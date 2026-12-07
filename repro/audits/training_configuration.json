@@ -1,103 +1,36 @@
 {
-  "contract": "Positive-mass records undergo row-wise closure over 126 shared taxa. Source-training data determine the prevalence mask, CLR pseudocount, scaling and mutual-information feature selection.",
+  "harmonization": "Positive-mass records undergo sample-wise closure over 126 shared canonical binomial species before partitioning. Prevalence filtering (>=10%), CLR pseudocount, z-score standardization and top-100 MI selection are fitted strictly within each 80% participant-grouped source training split.",
   "graph": {
-    "topology": "source-training Spearman top-k",
-    "k": 8,
-    "rewired": "directed degree-preserving; no self-loops; duplicate edges rejected by construction/validation",
+    "topology": "source-training Spearman top-k (k=8, |rho|>0, non-self)",
+    "rewired": "5 directed degree-preserving double-edge-swap graphs per split (ensemble probabilities)",
     "identity": "explicit self-loops only"
   },
   "training": {
-    "primary_no_prior_gat": {
-      "loss": "binary_cross_entropy_with_logits",
-      "class_weight": "none",
-      "optimizer": "Adam",
-      "learning_rate": 0.001,
-      "weight_decay": 0.001,
-      "epochs": 40,
-      "train_batch_size": 32,
-      "prediction_batch_size": 64,
-      "shuffle": true,
-      "model_seed": "20261110 + split, in each direction",
-      "add_self_loops": true,
-      "operator_setting_basis": "Public primary runner uses the GATv2Conv default in torch-geometric 2.4.0.",
-      "implementation": "scripts/run_no_prior_gat_transfer.py"
+    "source_splits": 10,
+    "split_seed": 20261110,
+    "split_scheme": "80% source participants for training / 20% source participants held out for validation across all five classifiers",
+    "gatv2": {
+      "class": "ibd_microbiome_framework.models.gat.TaxonGATv2",
+      "layers": "2 GATv2Conv layers (16 units; 2 concatenated heads -> 1 head; share_weights=False; LeakyReLU negative_slope=0.2; attention dropout=0.1; add_self_loops=True; bias=True) + global mean pool + 2-layer ReLU readout (16 units, dropout=0.1)",
+      "trainable_params_scalar": 1569,
+      "trainable_params_emb8d_formula": "2081 + 8 * d_sr (2,673-2,705 HMP2; 2,857-2,881 Franzosa)",
+      "loss": "BCEWithLogitsLoss",
+      "optimizer": "Adam (lr=1e-3, weight_decay=1e-3, epochs=40, batch_size=32, shuffle=True)"
     },
-    "identity_aware_topology_sensitivity": {
-      "loss": "binary_cross_entropy_with_logits",
-      "class_weight": "none",
-      "optimizer": "Adam",
-      "learning_rate": 0.001,
-      "weight_decay": 0.001,
-      "epochs": 40,
-      "train_batch_size": "full_source_panel",
-      "prediction_batch_size": 128,
-      "shuffle": false,
-      "embedding_dim": 8,
-      "model_seed_formula": "20261110 + direction_index*100000 + split",
-      "rewire_seed_formula": "model_seed + 1000 + rewired_seed"
-    },
-    "randomness": {
-      "source_split_seed": 20261110,
-      "split_indices": "1 through 10",
-      "full_batch_direction_indices": "0 for HMP2 to Franzosa, 1 for Franzosa to HMP2",
-      "full_batch_rewired_seed_indices": "0 through 4"
-    },
-    "tabular_references": "declared class_weight and random_state settings are in the corresponding benchmark scripts",
-    "bootstrap_units": {
-      "primary_draws": 5000,
-      "direct_prism_stratum_transfer_draws": 5000,
-      "topology_intervention": "participant-cluster target draws shared across splits and conditions"
-    },
-    "topology_intervention": {
-      "loss": "binary_cross_entropy_with_logits",
-      "class_weight": "none",
-      "pos_weight": "none",
-      "optimizer": "Adam",
-      "learning_rate": 0.001,
-      "weight_decay": 0.001,
-      "epochs": 40,
-      "train_batch_size": "full_source_panel",
-      "prediction_batch_size": 128,
-      "shuffle": false,
-      "torch_threads": 4,
-      "operator_configuration": "results/topology/training.json",
-      "model_seed_formula": "20261110 + direction_index*100000 + split",
-      "rewire_seed_formula": "model_seed + 1000 + rewired_seed"
-    },
+    "elastic_net": "LogisticRegression(penalty='elasticnet', solver='saga', l1_ratio=0.5, C=1.0, class_weight='balanced', max_iter=3000)",
+    "random_forest": "RandomForestClassifier(n_estimators=300, min_samples_leaf=2, class_weight='balanced')",
+    "mlp": "MLPClassifier(hidden_layer_sizes=(32, 16), alpha=1e-3, max_iter=400, early_stopping=False)",
     "xgboost": {
-      "feature_contract": 126,
-      "n_source_splits": 10,
-      "inner_selection_splits": 3,
-      "training_scope": "Source-only inner grid selection inside each participant-grouped 80% split, followed by fitting on all source rows before external target scoring.",
-      "final_fit_uses_all_source_rows": true,
-      "target_labels_used_for_selection_or_fitting": false,
-      "candidate_grid": {
-        "n_estimators": 300,
-        "max_depth": [
-          2,
-          3
-        ],
-        "learning_rate": [
-          0.03,
-          0.1
-        ],
-        "subsample": 0.8,
-        "colsample_bytree": 0.8,
-        "tree_method": "hist",
-        "n_jobs": 1,
-        "early_stopping": false,
-        "class_weighting": "none"
-      }
-    }
+      "training_scope": "3-fold participant-grouped inner CV inside each 80% source training split over max_depth in {2,3} and learning_rate in {0.03,0.1}, followed by fitting on that same 80% source training split",
+      "n_estimators": 300,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "tree_method": "hist"
+    },
+    "platt_recalibration": "Fitted strictly on the held-out 20% source validation split without target labels (unconstrained unstratified vs monotonic outcome-stratified)."
   },
   "uncertainty": {
-    "source_splits": 10,
-    "target_resampling": "participant-cluster bootstrap",
-    "primary_draws": 5000,
-    "direct_stratum_transfer_draws": 5000,
-    "direct_stratum_transfer_source": "results/comparisons/prism_direct_transfer_paired.csv"
-  },
-  "selection": {
-    "target_labels_used_for_fitting_or_selection": false
+    "target_resampling": "paired target-participant cluster bootstrap (5,000 two-class draws conditioned on the 10 source splits)",
+    "bootstrap_base_seed": 20261112
   }
 }
