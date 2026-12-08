@@ -192,12 +192,30 @@ def main() -> None:
             p_lo, p_hi = res["delta_pooled_ci"]
             w_lo, w_hi = res["delta_within_ci"]
             s_lo, s_hi = res["pooled_minus_within_ci"]
+            eq_lo, eq_hi = res["delta_equal_origin_ci"]
+            eqs_lo, eqs_hi = res["pooled_minus_equal_origin_ci"]
+            wc_lo, wc_hi = res["within_contribution_ci"]
+            cc_lo, cc_hi = res["cross_contribution_ci"]
             print(
                 f"AUROC decomposition ({args.candidate} - {args.reference}): "
                 f"delta_pooled={res['delta_pooled']:+.6f} [{p_lo:+.6f}, {p_hi:+.6f}], "
                 f"delta_within={res['delta_within']:+.6f} [{w_lo:+.6f}, {w_hi:+.6f}], "
-                f"pooled_minus_within={res['pooled_minus_within']:+.6f} [{s_lo:+.6f}, {s_hi:+.6f}]"
+                f"delta_equal_origin={res['delta_equal_origin']:+.6f} [{eq_lo:+.6f}, {eq_hi:+.6f}], "
+                f"pooled_minus_within={res['pooled_minus_within']:+.6f} [{s_lo:+.6f}, {s_hi:+.6f}], "
+                f"pooled_minus_equal_origin={res['pooled_minus_equal_origin']:+.6f} [{eqs_lo:+.6f}, {eqs_hi:+.6f}], "
+                f"within_contrib={res['within_contribution']:+.6f} [{wc_lo:+.6f}, {wc_hi:+.6f}], "
+                f"cross_contrib={res['cross_contribution']:+.6f} [{cc_lo:+.6f}, {cc_hi:+.6f}]"
             )
+            for comp in res["components"]:
+                ci_c = res["component_cis"][(comp.case_origin, comp.control_origin)]
+                d_lo, d_hi = ci_c["delta_auroc_ci"]
+                wd_lo, wd_hi = ci_c["weighted_delta_ci"]
+                print(
+                    f"  pair {comp.case_origin}/{comp.control_origin} "
+                    f"(pairs={comp.case_control_pairs}, weight={comp.pair_weight:.4f}): "
+                    f"delta_auroc={comp.delta_auroc:+.6f} [{d_lo:+.6f}, {d_hi:+.6f}], "
+                    f"weighted_contrib={comp.weighted_delta:+.6f} [{wd_lo:+.6f}, {wd_hi:+.6f}]"
+                )
         else:
             res = decompose_pooled_auroc(
                 rows,
@@ -208,8 +226,15 @@ def main() -> None:
             print(
                 f"AUROC decomposition ({args.candidate} - {args.reference}): "
                 f"delta_pooled={res['delta_pooled']:+.6f}, delta_within={res['delta_within']:+.6f}, "
+                f"delta_equal_origin={res['delta_equal_origin']:+.6f}, "
                 f"within_contrib={res['within_contribution']:+.6f}, cross_contrib={res['cross_contribution']:+.6f}"
             )
+            for comp in res["components"]:
+                print(
+                    f"  pair {comp.case_origin}/{comp.control_origin} "
+                    f"(pairs={comp.case_control_pairs}, weight={comp.pair_weight:.4f}): "
+                    f"delta_auroc={comp.delta_auroc:+.6f}, weighted_contrib={comp.weighted_delta:+.6f}"
+                )
     if args.mode in ("brier", "both"):
         if args.bootstrap_draws > 0:
             bres = bootstrap_longitudinal_brier_decomposition(

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Source-only shared-space cross-cohort No-Prior GAT ablation."""
+"""Standalone GATv2 graph-topology ablation helper (see run_benchmark_suite.py for the unified five-model benchmark)."""
 
 from __future__ import annotations
 import argparse, hashlib, json
@@ -100,7 +100,7 @@ def predict(model, x, ei):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--contract-dir", type=Path, required=True)
-    p.add_argument("--prepared-dir", "--legacy-root", type=Path, required=True)
+    p.add_argument("--prepared-dir", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--n-splits", type=int, default=5)
     p.add_argument(
@@ -162,7 +162,7 @@ def main():
                 .fit(xs, ytr)
                 .predict_proba(xt)[:, 1]
             )
-            for name, prob in [("no_prior_gat", gat), ("elastic_net", en), ("random_forest", rf)]:
+            for name, prob in [("gatv2", gat), ("elastic_net", en), ("random_forest", rf)]:
                 rows.append(
                     {
                         "direction": direction,
@@ -192,14 +192,14 @@ def main():
                     for sid, pid, yy, pp in zip(tm.sample_id, tm.participant_id, y, prob)
                 )
     frame = pd.DataFrame(rows)
-    frame.to_csv(a.output_dir / "no_prior_gat_metrics.csv", index=False)
+    frame.to_csv(a.output_dir / "gatv2_metrics.csv", index=False)
     pd.DataFrame(predictions).to_csv(a.output_dir / "paired_predictions.csv", index=False)
     summary = (
         frame.groupby(["direction", "topology", "model"])[["roc_auc", "average_precision", "brier"]]
         .agg(["mean", "std"])
         .reset_index()
     )
-    summary.to_csv(a.output_dir / "no_prior_gat_summary.csv", index=False)
+    summary.to_csv(a.output_dir / "gatv2_summary.csv", index=False)
     (a.output_dir / "manifest.json").write_text(
         json.dumps(
             {

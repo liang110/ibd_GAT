@@ -927,9 +927,9 @@ def build_figure5() -> None:
         0.109,
         0.06,
         (
-            f"Pair-wt ΔA_within: +{sum_rf['delta_within']:.4f}\n"
+            rf"Pair-wt $\Delta A_{{\mathrm{{within}}}}$: +{sum_rf['delta_within']:.4f}" + "\n"
             f"[+{sum_rf['delta_within_ci_low']:.4f}, +{sum_rf['delta_within_ci_high']:.4f}]\n"
-            f"Equal-orig ΔA_eq: +{sum_rf['delta_equal_origin']:.4f}\n"
+            rf"Equal-orig $\Delta A_{{\mathrm{{eq}}}}$: +{sum_rf['delta_equal_origin']:.4f}" + "\n"
             f"[+{sum_rf['delta_equal_origin_ci_low']:.4f}, +{sum_rf['delta_equal_origin_ci_high']:.4f}]\n"
             f"Pooled−within: +{sum_rf['pooled_minus_within']:.4f}\n"
             f"[{pmw_lo}, {pmw_hi}]"

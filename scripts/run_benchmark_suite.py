@@ -285,7 +285,7 @@ def brier_two_stage_decomp(
 
 
 def primary_spearman_ei(x_f64: np.ndarray, k: int = K_EDGES) -> torch.Tensor:
-    """Exact float64 Spearman rank correlation matching run_no_prior_gat_transfer.py."""
+    """Exact float64 Spearman rank correlation matching the primary GATv2 graph pipeline."""
     x_arr = np.asarray(x_f64, dtype=np.float64)
     n = x_arr.shape[1]
     c = pd.DataFrame(x_arr).corr(method="spearman").to_numpy()
@@ -459,10 +459,9 @@ def _worker_wave1_primary_platt(payload: dict) -> dict:
     y_tgt: np.ndarray = payload["y_tgt"]
     tr_idx = payload["tr_idx"]
     va_idx = payload["va_idx"]
-    xgb_tr_idx = payload["xgb_tr_idx"]
     tr_st = payload["tr_st"]
     va_st = payload["va_st"]
-    frozen_split: dict[str, np.ndarray] = payload["frozen_split"]
+    saved_split: dict[str, np.ndarray] | None = payload["saved_split"]
 
     seed = SPLIT_SEED + split
     tr_ids = src_m.iloc[tr_idx]["sample_id"].tolist()
@@ -500,46 +499,32 @@ def _worker_wave1_primary_platt(payload: dict) -> dict:
     xgb_sel_80 = select_xgboost_canonical(src_x.loc[tr_ids], y_tr, groups_80, seed)
     xgb_80 = clone(xgb_sel_80).fit(xs_df, y_tr)
 
-    xgb_sel_canon = select_xgboost_canonical(
-        src_x.iloc[xgb_tr_idx],
-        src_m.iloc[xgb_tr_idx]["outcome_ibd"].to_numpy(dtype=int),
-        src_m.iloc[xgb_tr_idx]["participant_id"].to_numpy() if is_grouped else None,
-        seed,
-    )
-    pipe_full = CLRFeaturePipeline(min_prevalence=0.10, top_k=min(100, len(shared)), random_state=seed).fit(
-        src_x, src_m["outcome_ibd"].to_numpy(dtype=int)
-    )
-    xgb_full = clone(xgb_sel_canon).fit(pipe_full.transform(src_x), src_m["outcome_ibd"].to_numpy(dtype=int))
-
     p_en_recomp, p_en_va = en_bal.predict_proba(xt_df)[:, 1], en_bal.predict_proba(xva_df)[:, 1]
     p_en_unw = en_unw.predict_proba(xt_df)[:, 1]
     p_rf_recomp, p_rf_va = rf_bal.predict_proba(xt_df)[:, 1], rf_bal.predict_proba(xva_df)[:, 1]
     p_rf_unw = rf_unw.predict_proba(xt_df)[:, 1]
     p_mlp_recomp, p_mlp_va = mlp_m.predict_proba(xt_df)[:, 1], mlp_m.predict_proba(xva_df)[:, 1]
-    p_xgb80_tgt, p_xgb80_va = xgb_80.predict_proba(xt_df)[:, 1], xgb_80.predict_proba(xva_df)[:, 1]
-    p_xgbfull_recomp = xgb_full.predict_proba(pipe_full.transform(tgt_x))[:, 1]
+    p_xgb_recomp, p_xgb_va = xgb_80.predict_proba(xt_df)[:, 1], xgb_80.predict_proba(xva_df)[:, 1]
 
-    recomp_diffs = {
-        "gatv2": float(np.max(np.abs(p_gat_recomp - frozen_split["gatv2"]))),
-        "elastic_net": float(np.max(np.abs(p_en_recomp - frozen_split["elastic_net"]))),
-        "random_forest": float(np.max(np.abs(p_rf_recomp - frozen_split["random_forest"]))),
-        "mlp": float(np.max(np.abs(p_mlp_recomp - frozen_split["mlp"]))),
-        "xgboost_full": float(np.max(np.abs(p_xgbfull_recomp - frozen_split["xgboost_full"]))),
+    recomp_map = {
+        "gatv2": p_gat_recomp,
+        "elastic_net": p_en_recomp,
+        "random_forest": p_rf_recomp,
+        "mlp": p_mlp_recomp,
+        "xgboost": p_xgb_recomp,
     }
-    recomp_aurocs = {
-        "gatv2": float(roc_auc_score(y_tgt, p_gat_recomp)),
-        "elastic_net": float(roc_auc_score(y_tgt, p_en_recomp)),
-        "random_forest": float(roc_auc_score(y_tgt, p_rf_recomp)),
-        "mlp": float(roc_auc_score(y_tgt, p_mlp_recomp)),
-        "xgboost_full": float(roc_auc_score(y_tgt, p_xgbfull_recomp)),
-    }
+    recomp_diffs = (
+        {mk: float(np.max(np.abs(recomp_map[mk] - saved_split[mk]))) for mk in recomp_map}
+        if saved_split is not None
+        else {mk: 0.0 for mk in recomp_map}
+    )
+    recomp_aurocs = {mk: float(roc_auc_score(y_tgt, recomp_map[mk])) for mk in recomp_map}
 
-    # Use frozen primary target probabilities for exact ledger identity (<1e-7) while auditing recomputed diffs!
-    p_gat_tgt = frozen_split["gatv2"]
-    p_en_tgt = frozen_split["elastic_net"]
-    p_rf_tgt = frozen_split["random_forest"]
-    p_mlp_tgt = frozen_split["mlp"]
-    p_xgbfull_tgt = frozen_split["xgboost_full"]
+    p_gat_tgt = saved_split["gatv2"] if saved_split is not None else p_gat_recomp
+    p_en_tgt = saved_split["elastic_net"] if saved_split is not None else p_en_recomp
+    p_rf_tgt = saved_split["random_forest"] if saved_split is not None else p_rf_recomp
+    p_mlp_tgt = saved_split["mlp"] if saved_split is not None else p_mlp_recomp
+    p_xgb_tgt = saved_split["xgboost"] if saved_split is not None else p_xgb_recomp
 
     b3_split_preds = {
         "gatv2": p_gat_tgt,
@@ -549,8 +534,7 @@ def _worker_wave1_primary_platt(payload: dict) -> dict:
         "random_forest": p_rf_tgt,
         "random_forest_unweighted": p_rf_unw,
         "mlp": p_mlp_tgt,
-        "xgboost_80pct": p_xgb80_tgt,
-        "xgboost_full": p_xgbfull_tgt,
+        "xgboost": p_xgb_tgt,
     }
 
     # Stratified 80/20 fold Platt check across all 5 learners
@@ -572,7 +556,7 @@ def _worker_wave1_primary_platt(payload: dict) -> dict:
         "elastic_net": (en_st.predict_proba(xva_st)[:, 1], en_st.predict_proba(xt_st)[:, 1]),
         "random_forest": (rf_st.predict_proba(xva_st)[:, 1], rf_st.predict_proba(xt_st)[:, 1]),
         "mlp": (mlp_st.predict_proba(xva_st)[:, 1], mlp_st.predict_proba(xt_st)[:, 1]),
-        "xgboost_80pct": (xgb_st.predict_proba(xva_st)[:, 1], xgb_st.predict_proba(xt_st)[:, 1]),
+        "xgboost": (xgb_st.predict_proba(xva_st)[:, 1], xgb_st.predict_proba(xt_st)[:, 1]),
     }
 
     platt_rows = []
@@ -581,7 +565,7 @@ def _worker_wave1_primary_platt(payload: dict) -> dict:
         ("elastic_net", p_en_va, p_en_tgt),
         ("random_forest", p_rf_va, p_rf_tgt),
         ("mlp", p_mlp_va, p_mlp_tgt),
-        ("xgboost_80pct", p_xgb80_va, p_xgb80_tgt),
+        ("xgboost", p_xgb_va, p_xgb_tgt),
     ]:
         p_u, a_u, b_u, p_m, a_m, b_m = fit_platt_variants(pv_va, y_va, pv_tg)
         b3_split_preds[f"platt_unc_{m_short}"] = p_u
@@ -718,7 +702,7 @@ def _worker_wave3_extra(payload: dict) -> dict:
         p_mlp = MLPClassifier(hidden_layer_sizes=(32, 16), alpha=1e-3, early_stopping=False, max_iter=400, random_state=seed).fit(xs_b, y_base).predict_proba(xt_b)[:, 1]
         xgb_b = select_xgboost_canonical(h_sub, y_base, None, seed)
         p_xgb = clone(xgb_b).fit(xs_b, y_base).predict_proba(xt_b)[:, 1]
-        return {"kind": kind, "split": split, "preds": {"gatv2_40ep_160upd": p_g40, "gatv2_400ep_1600upd": p_g400, "elastic_net": p_en, "random_forest": p_rf, "mlp": p_mlp, "xgboost_80pct": p_xgb}}
+        return {"kind": kind, "split": split, "preds": {"gatv2_40ep_160upd": p_g40, "gatv2_400ep_1600upd": p_g400, "elastic_net": p_en, "random_forest": p_rf, "mlp": p_mlp, "xgboost": p_xgb}}
 
     if kind == "prism_rev_270":
         shared = payload["shared"]
@@ -747,17 +731,17 @@ def _worker_wave3_extra(payload: dict) -> dict:
         "mlp": MLPClassifier(hidden_layer_sizes=(32, 16), alpha=1e-3, early_stopping=False, max_iter=400, random_state=seed).fit(xs_d, ytr).predict_proba(xt_d)[:, 1],
     }
     xgb_s = select_xgboost_canonical(sx_tr, ytr, grps, seed)
-    out["xgboost_80pct"] = clone(xgb_s).fit(xs_d, ytr).predict_proba(xt_d)[:, 1]
+    out["xgboost"] = clone(xgb_s).fit(xs_d, ytr).predict_proba(xt_d)[:, 1]
     return {"kind": kind, "label": payload["label"], "dir_s": payload["dir_s"], "split": split, "preds": out}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract-dir", type=Path, required=True)
-    parser.add_argument("--legacy-root", type=Path, required=True)
-    parser.add_argument("--predictions-gz", type=Path, required=True)
+    parser.add_argument("--prepared-dir", type=Path, required=True)
+    parser.add_argument("--predictions-gz", type=Path, default=None, help="Optional archived 5-model prediction CSV.GZ to audit against recomputed 80%-split fits.")
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--workers", type=int, default=28)
+    parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 
     out_dir = args.output_dir.resolve()
@@ -780,19 +764,25 @@ def main() -> None:
     shared = load_shared_feature_list(args.contract_dir)
     hm_raw = pd.read_csv(args.contract_dir / "cohort_manifest_hmp2.csv")
     pm_raw = pd.read_csv(args.contract_dir / "cohort_manifest_prism.csv")
-    h_mat = load_canonical_microbiome(args.legacy_root / "manual_abundance.csv", hm_raw, shared)
-    p_mat = load_canonical_microbiome(args.legacy_root / "prism_abundance_clean.csv", pm_raw, shared)
+    h_mat = load_canonical_microbiome(args.prepared_dir / "manual_abundance.csv", hm_raw, shared)
+    p_mat = load_canonical_microbiome(args.prepared_dir / "prism_abundance_clean.csv", pm_raw, shared)
     hm = hm_raw.set_index("sample_id", drop=False).loc[h_mat.index].reset_index(drop=True)
     pm = pm_raw.set_index("sample_id", drop=False).loc[p_mat.index].reset_index(drop=True)
     hm["participant_id"] = hm["participant_id"].astype(str)
     pm["participant_id"] = pm["participant_id"].astype(str)
 
-    df_pred = pd.read_csv(args.predictions_gz, keep_default_na=False)
-    df_pred["split"] = df_pred["split"].astype(int)
-    df_pred["probability"] = df_pred["probability"].astype(float)
+    df_pred = None
+    if args.predictions_gz is not None:
+        df_pred = pd.read_csv(args.predictions_gz, keep_default_na=False)
+        df_pred["split"] = df_pred["split"].astype(int)
+        df_pred["probability"] = df_pred["probability"].astype(float)
 
-    def get_frozen_mat(direction: str, model_code: str, sample_order: list[str]) -> np.ndarray:
-        sub = df_pred[(df_pred["direction"] == direction) & (df_pred["model"] == model_code)]
+    dir_canon_map = {"HMP2_to_PRISM": "HMP2_to_Franzosa", "PRISM_to_HMP2": "Franzosa_to_HMP2"}
+
+    def get_saved_mat(direction: str, model_code: str, sample_order: list[str]) -> np.ndarray:
+        assert df_pred is not None
+        dir_candidates = {direction, dir_canon_map.get(direction, direction)}
+        sub = df_pred[df_pred["direction"].isin(dir_candidates) & (df_pred["model"] == model_code)]
         out = np.zeros((N_SPLITS, len(sample_order)), dtype=float)
         for sp in range(1, N_SPLITS + 1):
             s_map = sub[sub["split"] == sp].set_index("sample_id")["probability"]
@@ -830,14 +820,13 @@ def main() -> None:
     w1_tasks = []
     b3_preds: dict[str, dict[str, np.ndarray]] = {}
     b1_preds: dict[str, dict[str, np.ndarray]] = {}
-    frozen_by_dir: dict[str, dict[str, np.ndarray]] = {}
+    saved_by_dir: dict[str, dict[str, np.ndarray]] = {}
 
     b3_keys = [
         "gatv2", "gatv2_recomputed", "elastic_net", "elastic_net_unweighted",
-        "random_forest", "random_forest_unweighted", "mlp",
-        "xgboost_80pct", "xgboost_full",
-        "platt_unc_gatv2", "platt_unc_elastic_net", "platt_unc_random_forest", "platt_unc_mlp", "platt_unc_xgboost_80pct",
-        "platt_mono_gatv2", "platt_mono_elastic_net", "platt_mono_random_forest", "platt_mono_mlp", "platt_mono_xgboost_80pct",
+        "random_forest", "random_forest_unweighted", "mlp", "xgboost",
+        "platt_unc_gatv2", "platt_unc_elastic_net", "platt_unc_random_forest", "platt_unc_mlp", "platt_unc_xgboost",
+        "platt_mono_gatv2", "platt_mono_elastic_net", "platt_mono_random_forest", "platt_mono_mlp", "platt_mono_xgboost",
         "platt_pwt_unc_gatv2", "platt_pwt_mono_gatv2",
     ]
     b1_keys = [
@@ -852,21 +841,14 @@ def main() -> None:
         n_tgt = len(tgt_m)
         y_tgt = tgt_m["outcome_ibd"].to_numpy(dtype=int)
         tgt_sids = tgt_m["sample_id"].tolist()
-        frozen_by_dir[direction] = {
-            "gatv2": get_frozen_mat(direction, "no_prior_gat", tgt_sids),
-            "elastic_net": get_frozen_mat(direction, "elastic_net", tgt_sids),
-            "random_forest": get_frozen_mat(direction, "random_forest", tgt_sids),
-            "mlp": get_frozen_mat(direction, "capacity_matched_no_message_passing", tgt_sids),
-            "xgboost_full": get_frozen_mat(direction, "xgboost", tgt_sids),
-        }
+        if df_pred is not None:
+            saved_by_dir[direction] = {
+                mk: get_saved_mat(direction, mk, tgt_sids)
+                for mk in ("gatv2", "elastic_net", "random_forest", "mlp", "xgboost")
+            }
         b3_preds[direction] = {k: np.zeros((N_SPLITS, n_tgt), dtype=float) for k in b3_keys}
         b1_preds[direction] = {k: np.zeros((N_SPLITS, n_tgt), dtype=float) for k in b1_keys}
 
-        xgb_splits = list(
-            repeated_group_train_validation(src_m, N_SPLITS, 0.20, SPLIT_SEED)
-            if is_grouped
-            else repeated_stratified_train_validation(src_m, N_SPLITS, 0.20, SPLIT_SEED)
-        )
         strat_splits_10 = []
         for rep_idx in range(2):
             if is_grouped:
@@ -878,17 +860,18 @@ def main() -> None:
                 for tr_s, va_s in skf.split(np.zeros(len(src_m)), src_m["outcome_ibd"].to_numpy()):
                     strat_splits_10.append((tr_s, va_s))
 
-        for (split, tr_idx, va_idx), (_, xgb_tr_idx, _) in zip(
-            repeated_group_train_validation(src_m, N_SPLITS, 0.20, SPLIT_SEED),
-            xgb_splits,
-        ):
+        for split, tr_idx, va_idx in repeated_group_train_validation(src_m, N_SPLITS, 0.20, SPLIT_SEED):
             tr_st, va_st = strat_splits_10[split - 1]
             w1_tasks.append({
                 "direction": direction, "split": split, "is_grouped": is_grouped, "shared": shared,
                 "src_x": src_x, "src_m": src_m, "tgt_x": tgt_x, "y_tgt": y_tgt,
-                "tr_idx": tr_idx, "va_idx": va_idx, "xgb_tr_idx": xgb_tr_idx,
+                "tr_idx": tr_idx, "va_idx": va_idx,
                 "tr_st": tr_st, "va_st": va_st,
-                "frozen_split": {mk: frozen_by_dir[direction][mk][split - 1] for mk in frozen_by_dir[direction]},
+                "saved_split": (
+                    {mk: saved_by_dir[direction][mk][split - 1] for mk in saved_by_dir[direction]}
+                    if direction in saved_by_dir
+                    else None
+                ),
             })
 
     b3_metric_rows, platt_audit_rows = [], []
@@ -913,29 +896,44 @@ def main() -> None:
     print(f"[benchmark Wave 1] 20/20 primary+Platt splits finished at {time.time() - t0:.1f}s", flush=True)
 
     ledger_audit = {}
+    pred_export_rows = []
     for direction, tgt_m in [("HMP2_to_PRISM", pm), ("PRISM_to_HMP2", hm)]:
         yt = tgt_m["outcome_ibd"].to_numpy(dtype=int)
-        for mk in ("gatv2", "elastic_net", "random_forest", "mlp", "xgboost_full"):
-            key_l = f"{direction}::{mk}"
-            f_aucs = [float(roc_auc_score(yt, frozen_by_dir[direction][mk][s])) for s in range(N_SPLITS)]
-            r_aucs = recomp_auroc_log[key_l]
+        canon_dir = dir_canon_map[direction]
+        for mk in ("gatv2", "elastic_net", "random_forest", "mlp", "xgboost"):
+            key_l = f"{canon_dir}::{mk}"
+            f_aucs = [float(roc_auc_score(yt, b3_preds[direction][mk][s])) for s in range(N_SPLITS)]
+            r_aucs = recomp_auroc_log[f"{direction}::{mk}"]
             ledger_audit[key_l] = {
-                "max_prob_abs_diff": float(np.max(recomp_diff_log[key_l])),
-                "frozen_auroc_mean": float(np.mean(f_aucs)),
+                "max_prob_abs_diff": float(np.max(recomp_diff_log[f"{direction}::{mk}"])),
+                "evaluated_auroc_mean": float(np.mean(f_aucs)),
                 "recomp_auroc_mean": float(np.mean(r_aucs)),
                 "mean_auroc_abs_diff": abs(float(np.mean(f_aucs)) - float(np.mean(r_aucs))),
             }
-            print(f"  [Ledger Audit] {key_l}: max_prob_diff={ledger_audit[key_l]['max_prob_abs_diff']:.3e}, frozen_auc={ledger_audit[key_l]['frozen_auroc_mean']:.6f}, recomp_auc={ledger_audit[key_l]['recomp_auroc_mean']:.6f}", flush=True)
+            print(f"  [Audit] {key_l}: max_prob_diff={ledger_audit[key_l]['max_prob_abs_diff']:.3e}, eval_auc={ledger_audit[key_l]['evaluated_auroc_mean']:.6f}, recomp_auc={ledger_audit[key_l]['recomp_auroc_mean']:.6f}", flush=True)
             if ledger_audit[key_l]["mean_auroc_abs_diff"] > 1e-3:
                 raise RuntimeError(f"Unexpected mean AUROC drift on {key_l}: {ledger_audit[key_l]}")
+            for s in range(N_SPLITS):
+                probs_s = b3_preds[direction][mk][s]
+                for idx_r, row_m in tgt_m.iterrows():
+                    pred_export_rows.append({
+                        "direction": canon_dir,
+                        "split": s + 1,
+                        "model": mk,
+                        "sample_id": row_m["sample_id"],
+                        "participant_id": row_m["participant_id"],
+                        "origin": row_m.get("origin", ""),
+                        "outcome": int(row_m["outcome_ibd"]),
+                        "probability": float(probs_s[idx_r]),
+                    })
+    pd.DataFrame(pred_export_rows).to_csv(out_dir / "external_predictions_5models.csv.gz", index=False, compression="gzip")
 
     # =========================================================================
-    # WAVE 2: 260 Single-GATv2 Topology Tasks across all 28 cores (~140s!)
+    # WAVE 2: 260 Single-GATv2 Topology Tasks across all workers
     # =========================================================================
     w2_tasks = []
     for (d_k, sp), sc in split_cache.items():
-        # Scalar real is anchored to exact primary gatv2 (frozen_by_dir[d_k]['gatv2'][sp-1])!
-        b1_preds[d_k]["scalar_real"][sp - 1] = frozen_by_dir[d_k]["gatv2"][sp - 1]
+        b1_preds[d_k]["scalar_real"][sp - 1] = b3_preds[d_k]["gatv2"][sp - 1]
         w2_tasks.append({"direction": d_k, "split": sp, "variant": "scalar", "cond": "identity", "rewire_idx": -1, **sc})
         for r_idx in range(N_REWIRED):
             w2_tasks.append({"direction": d_k, "split": sp, "variant": "scalar", "cond": "rewired", "rewire_idx": r_idx, **sc})
@@ -1023,21 +1021,19 @@ def main() -> None:
         ("gatv2", "random_forest"),
         ("gatv2", "elastic_net"),
         ("gatv2", "mlp"),
-        ("gatv2", "xgboost_full"),
-        ("gatv2", "xgboost_80pct"),
+        ("gatv2", "xgboost"),
         ("gatv2", "random_forest_unweighted"),
         ("gatv2", "elastic_net_unweighted"),
-        ("xgboost_80pct", "xgboost_full"),
         ("random_forest_unweighted", "random_forest"),
         ("elastic_net_unweighted", "elastic_net"),
         ("platt_mono_gatv2", "platt_mono_random_forest"),
         ("platt_mono_gatv2", "platt_mono_elastic_net"),
         ("platt_mono_gatv2", "platt_mono_mlp"),
-        ("platt_mono_gatv2", "platt_mono_xgboost_80pct"),
+        ("platt_mono_gatv2", "platt_mono_xgboost"),
         ("platt_unc_gatv2", "platt_unc_random_forest"),
         ("platt_unc_gatv2", "platt_unc_elastic_net"),
         ("platt_unc_gatv2", "platt_unc_mlp"),
-        ("platt_unc_gatv2", "platt_unc_xgboost_80pct"),
+        ("platt_unc_gatv2", "platt_unc_xgboost"),
     ]
     for direction, stratum, level, sub_m, mask, u_pids, counts_m in settings_5:
         y_sub = sub_m["outcome_ibd"].to_numpy(dtype=int)
@@ -1051,18 +1047,18 @@ def main() -> None:
     y_h = hm["outcome_ibd"].to_numpy(dtype=int)
     pids_h = hm["participant_id"].to_numpy()
     brier_pairs = [
-        ("gatv2", "xgboost_80pct"),
+        ("gatv2", "xgboost"),
         ("gatv2", "random_forest_unweighted"),
         ("gatv2", "elastic_net_unweighted"),
-        ("random_forest_unweighted", "xgboost_80pct"),
+        ("random_forest_unweighted", "xgboost"),
         ("platt_mono_gatv2", "platt_mono_random_forest"),
         ("platt_mono_gatv2", "platt_mono_elastic_net"),
         ("platt_mono_gatv2", "platt_mono_mlp"),
-        ("platt_mono_gatv2", "platt_mono_xgboost_80pct"),
+        ("platt_mono_gatv2", "platt_mono_xgboost"),
         ("platt_unc_gatv2", "platt_unc_random_forest"),
         ("platt_unc_gatv2", "platt_unc_elastic_net"),
         ("platt_unc_gatv2", "platt_unc_mlp"),
-        ("platt_unc_gatv2", "platt_unc_xgboost_80pct"),
+        ("platt_unc_gatv2", "platt_unc_xgboost"),
     ]
     brier_rows = [
         brier_two_stage_decomp(y_h, pids_h, u_h_pool, counts_h_pool, b3_preds["PRISM_to_HMP2"][cm], b3_preds["PRISM_to_HMP2"][rm], cm, rm)
@@ -1071,11 +1067,11 @@ def main() -> None:
     pd.DataFrame(brier_rows).to_csv(out_dir / "scope_weight_platt_brier_decomposition.csv", index=False)
 
     # =========================================================================
-    # WAVE 3: Combined 60 Update-Budget + Synonym/Eta Sensitivity Tasks (~55s!)
+    # WAVE 3: Combined 60 Update-Budget + Synonym/Eta Sensitivity Tasks
     # =========================================================================
-    raw_h = pd.read_csv(args.legacy_root / "manual_abundance.csv", index_col=0, low_memory=False)
+    raw_h = pd.read_csv(args.prepared_dir / "manual_abundance.csv", index_col=0, low_memory=False)
     raw_h_num = raw_h.loc[[not is_forbidden_feature(x) for x in raw_h.index]].apply(pd.to_numeric, errors="coerce").fillna(0.0)
-    raw_p = pd.read_csv(args.legacy_root / "prism_abundance_clean.csv", index_col=0, low_memory=False)
+    raw_p = pd.read_csv(args.prepared_dir / "prism_abundance_clean.csv", index_col=0, low_memory=False)
     raw_p_num = raw_p.loc[[not is_forbidden_feature(x) for x in raw_p.index], pm["sample_id"]].apply(pd.to_numeric, errors="coerce").fillna(0.0)
     raw_p_prop = raw_p_num.div(raw_p_num.sum(axis=0), axis=1)
 
@@ -1171,14 +1167,14 @@ def main() -> None:
             ("HMP2_to_PRISM", hx, hman, px, pman, True),
             ("PRISM_to_HMP2", px, pman, hx, hman, True),
         ]:
-            sens_store[(label, dir_s)] = {m: np.zeros((N_SPLITS, len(tm)), dtype=float) for m in ("gatv2", "elastic_net", "random_forest", "mlp", "xgboost_80pct")}
+            sens_store[(label, dir_s)] = {m: np.zeros((N_SPLITS, len(tm)), dtype=float) for m in ("gatv2", "elastic_net", "random_forest", "mlp", "xgboost")}
             for split, tr_i, _ in repeated_group_train_validation(sm, N_SPLITS, 0.20, SPLIT_SEED):
                 tids = sm.iloc[tr_i]["sample_id"].tolist()
                 ytr = sm.iloc[tr_i]["outcome_ibd"].to_numpy(dtype=int)
                 grps = sm.iloc[tr_i]["participant_id"].to_numpy() if is_grp else None
                 w3_tasks.append({"kind": "quick_sens", "label": label, "dir_s": dir_s, "split": split, "sx_tr": sx.loc[tids], "ytr": ytr, "tx": tx, "feats": feats, "grps": grps})
 
-    preds_sv = {m: np.zeros((N_SPLITS, len(pm)), dtype=float) for m in ("gatv2_40ep_160upd", "gatv2_400ep_1600upd", "elastic_net", "random_forest", "mlp", "xgboost_80pct")}
+    preds_sv = {m: np.zeros((N_SPLITS, len(pm)), dtype=float) for m in ("gatv2_40ep_160upd", "gatv2_400ep_1600upd", "elastic_net", "random_forest", "mlp", "xgboost")}
     preds_rev_270 = np.zeros((N_SPLITS, len(hm)), dtype=float)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         for fut in as_completed([pool.submit(_worker_wave3_extra, t) for t in w3_tasks]):
@@ -1232,7 +1228,7 @@ def main() -> None:
         y_s = sub_m["outcome_ibd"].to_numpy(dtype=int)
         pids_s = sub_m["participant_id"].to_numpy()
         for cm in ("gatv2_40ep_160upd", "gatv2_400ep_1600upd"):
-            for rm in ("random_forest", "elastic_net", "mlp", "xgboost_80pct"):
+            for rm in ("random_forest", "elastic_net", "mlp", "xgboost"):
                 res = paired_bootstrap_panel(y_s, pids_s, preds_sv[cm][:, msk], preds_sv[rm][:, msk], cts_p, u_p, level="visit")
                 for metric, vals in res.items():
                     upd_ci_rows.append({"direction": "HMP2_single_baseline_to_PRISM", "stratum": strat_lbl, "analysis_level": "visit", "candidate": cm, "reference": rm, "metric": metric, **vals})
@@ -1249,7 +1245,7 @@ def main() -> None:
         for r_nm, r_arr in [
             ("gatv2_40ep_240upd", b3_preds["PRISM_to_HMP2"]["gatv2"]),
             ("random_forest", b3_preds["PRISM_to_HMP2"]["random_forest"]),
-            ("xgboost_full", b3_preds["PRISM_to_HMP2"]["xgboost_full"]),
+            ("xgboost", b3_preds["PRISM_to_HMP2"]["xgboost"]),
         ]:
             res = paired_bootstrap_panel(y_h, pids_h, preds_rev_270, r_arr, counts_h_pool, u_h_pool, level=lvl)
             for metric, vals in res.items():
@@ -1268,7 +1264,7 @@ def main() -> None:
             pt_pids = tm["participant_id"].to_numpy()
             pr_st = sens_store[(label, dir_s)]
             for lv in (("visit",) if dir_s == "HMP2_to_PRISM" else ("visit", "participant")):
-                for rm in ("random_forest", "elastic_net", "mlp", "xgboost_80pct"):
+                for rm in ("random_forest", "elastic_net", "mlp", "xgboost"):
                     res = paired_bootstrap_panel(yt, pt_pids, pr_st["gatv2"], pr_st[rm], cts_t, up_t, level=lv)
                     sens_rows.append({
                         "sensitivity": label, "direction": dir_s, "analysis_level": lv,
@@ -1356,7 +1352,7 @@ def main() -> None:
     pd.DataFrame(indeg_rows).sort_values("hmp2_mean_in_degree", ascending=False).to_csv(out_dir / "species_indegree_audit.csv", index=False)
 
     # Medication Summary + Antibiotic-Free Target Panel + Adult-minus-Paed CI
-    meta_h = pd.read_csv(args.legacy_root / "hmp2_metadata_2018-08-20.csv", low_memory=False)
+    meta_h = pd.read_csv(args.prepared_dir / "hmp2_metadata_2018-08-20.csv", low_memory=False)
     mgx_h = meta_h[meta_h["data_type"] == "metagenomics"].set_index("External ID")
     hm_med = hm.copy()
     hm_med["antibiotic"] = hm_med["sample_id"].map(mgx_h["Antibiotics"]).astype(str)
@@ -1406,7 +1402,7 @@ def main() -> None:
     msk_p_noabx = (pm_med["antibiotic"] == "No").to_numpy()
     pm_noabx = pm_med[msk_p_noabx].reset_index(drop=True)
     up_p_na, _, cts_p_na = _prep_boot(pm_noabx, ("HMP2_to_PRISM", "antibiotic_free", "visit"))
-    for rm in ("random_forest", "elastic_net", "mlp", "xgboost_full"):
+    for rm in ("random_forest", "elastic_net", "mlp", "xgboost"):
         res = paired_bootstrap_panel(pm_noabx["outcome_ibd"].to_numpy(dtype=int), pm_noabx["participant_id"].to_numpy(), b3_preds["HMP2_to_PRISM"]["gatv2"][:, msk_p_noabx], b3_preds["HMP2_to_PRISM"][rm][:, msk_p_noabx], cts_p_na, up_p_na, level="visit")
         for metric, vals in res.items():
             abx_ci_rows.append({"panel": "Franzosa_antibiotic_free", "analysis_level": "visit", "n_records": len(pm_noabx), "n_participants": len(pm_noabx), "candidate": "gatv2", "reference": rm, "metric": metric, **vals})
@@ -1415,7 +1411,7 @@ def main() -> None:
     hm_noabx = hm_med[msk_h_noabx].reset_index(drop=True)
     up_h_na, _, cts_h_na = _prep_boot(hm_noabx, ("PRISM_to_HMP2", "antibiotic_free", "visit"))
     for lvl in ("visit", "participant"):
-        for rm in ("random_forest", "elastic_net", "mlp", "xgboost_full"):
+        for rm in ("random_forest", "elastic_net", "mlp", "xgboost"):
             res = paired_bootstrap_panel(hm_noabx["outcome_ibd"].to_numpy(dtype=int), hm_noabx["participant_id"].to_numpy(), b3_preds["PRISM_to_HMP2"]["gatv2"][:, msk_h_noabx], b3_preds["PRISM_to_HMP2"][rm][:, msk_h_noabx], cts_h_na, up_h_na, level=lvl)
             for metric, vals in res.items():
                 abx_ci_rows.append({"panel": "HMP2_antibiotic_free", "analysis_level": lvl, "n_records": len(hm_noabx), "n_participants": int(hm_noabx["participant_id"].nunique()), "candidate": "gatv2", "reference": rm, "metric": metric, **vals})
@@ -1438,7 +1434,7 @@ def main() -> None:
 
     age_gap_rows = []
     for lvl in ("participant", "visit"):
-        for mk in ("gatv2", "elastic_net", "random_forest", "mlp", "xgboost_full"):
+        for mk in ("gatv2", "elastic_net", "random_forest", "mlp", "xgboost"):
             def _panel_auc_draws(sub_df: pd.DataFrame, msk_arr: np.ndarray, u_p: np.ndarray, cts: np.ndarray) -> tuple[float, np.ndarray]:
                 p_mat_m = b3_preds["PRISM_to_HMP2"][mk][:, msk_arr]
                 yr = sub_df["outcome_ibd"].to_numpy(dtype=int)

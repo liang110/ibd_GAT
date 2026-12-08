@@ -15,7 +15,7 @@ from ibd_microbiome_framework.preprocessing.compositional import CLRFeaturePipel
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--contract-dir", type=Path, required=True)
-    p.add_argument("--prepared-dir", "--legacy-root", type=Path, required=True)
+    p.add_argument("--prepared-dir", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--n-splits", type=int, default=10)
     a = p.parse_args()
@@ -52,7 +52,7 @@ def main():
                 {
                     "direction": direction,
                     "split": split,
-                    "model": "capacity_matched_no_message_passing",
+                    "model": "mlp",
                     "roc_auc": roc_auc_score(y, pr),
                     "average_precision": average_precision_score(y, pr),
                     "brier": brier_score_loss(y, pr),

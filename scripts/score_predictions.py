@@ -1,4 +1,4 @@
-"""Compare fixed classifier predictions across target populations and scoring units."""
+"""Compare saved external classifier predictions across target populations and scoring units."""
 
 from __future__ import annotations
 
@@ -212,7 +212,7 @@ def main():
         type=Path,
         help="Eligible records: direction,sample_id,participant_id,outcome,origin.",
     )
-    parser.add_argument("--candidate", default="no_prior_gat")
+    parser.add_argument("--candidate", default="gatv2")
     parser.add_argument("--references", nargs="+", default=["random_forest"])
     parser.add_argument("--direction", help="Score only this transfer direction.")
     parser.add_argument(
