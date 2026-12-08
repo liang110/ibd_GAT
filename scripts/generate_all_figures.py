@@ -925,31 +925,32 @@ def build_figure5() -> None:
     pmw_hi = f"{sum_rf['pooled_minus_within_ci_high']:+.4f}".replace("-", "−")
     ax_c.text(
         0.109,
-        0.12,
+        0.06,
         (
-            f"Pair-wt ΔA_w: +{sum_rf['delta_within']:.4f}\n"
+            f"Pair-wt ΔA_within: +{sum_rf['delta_within']:.4f}\n"
             f"[+{sum_rf['delta_within_ci_low']:.4f}, +{sum_rf['delta_within_ci_high']:.4f}]\n"
             f"Equal-orig ΔA_eq: +{sum_rf['delta_equal_origin']:.4f}\n"
             f"[+{sum_rf['delta_equal_origin_ci_low']:.4f}, +{sum_rf['delta_equal_origin_ci_high']:.4f}]\n"
-            f"Pool−wt: +{sum_rf['pooled_minus_within']:.4f} [{pmw_lo}, {pmw_hi}]"
+            f"Pooled−within: +{sum_rf['pooled_minus_within']:.4f}\n"
+            f"[{pmw_lo}, {pmw_hi}]"
         ),
         ha="right",
         va="center",
         fontsize=6.5,
         color=BLUE,
         fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.22", fc=BLUE_FILL, ec=BLUE_MID, lw=0.7),
+        bbox=dict(boxstyle="round,pad=0.20", fc=BLUE_FILL, ec=BLUE_MID, lw=0.7),
     )
     ax_c.set_yticks(yc)
     ax_c.set_yticklabels(labels_c, fontsize=6.6)
     ax_c.set_xlabel("Weighted ΔAUROC contribution (95% CI)")
     ax_c.set_xlim(-0.015, 0.112)
-    ax_c.set_ylim(-0.72, 3.6)
+    ax_c.set_ylim(-0.92, 3.6)
     c_handles = [
         Line2D([0], [0], color=BLUE, lw=0, marker="o", ms=4.8, label=f"Within share ({sum_rf['within_share_pct']:.1f}%)"),
         Line2D([0], [0], color=TEAL, lw=0, marker="D", ms=4.6, label=f"Cross share ({sum_rf['cross_share_pct']:.1f}%)"),
     ]
-    ax_c.legend(handles=c_handles, loc="lower right", bbox_to_anchor=(1.0, 0.44), fontsize=6.5, handletextpad=0.3)
+    ax_c.legend(handles=c_handles, loc="lower right", bbox_to_anchor=(1.0, 0.41), fontsize=6.5, handletextpad=0.3)
 
     # Panel (d): Two-stage Brier trajectories with weighting/variance breakdown
     ax_d = fig.add_subplot(gs[1, 1])
