@@ -197,6 +197,7 @@ def decompose_pooled_auroc(
         if within_pairs > 0
         else float("nan")
     )
+    delta_equal_origin = fmean(c.delta_auroc for c in within) if within else float("nan")
     return {
         "components": components,
         "total_pairs": n_pairs_total,
@@ -206,6 +207,7 @@ def decompose_pooled_auroc(
         "within_contribution": within_contrib,
         "cross_contribution": cross_contrib,
         "delta_within": delta_within,
+        "delta_equal_origin": delta_equal_origin,
     }
 
 
@@ -461,9 +463,15 @@ def bootstrap_pooled_auroc_decomposition(
         safe_within_den = np.where(within_pairs_dr > 0.0, within_pairs_dr, 1.0)
         d_within_dr = np.where(within_pairs_dr > 0.0, within_num_dr / safe_within_den, np.nan)
         d_shift_dr = d_pooled_dr - d_within_dr
+        n_active_orig = sum((n_pair_draws[k] > 0.0).astype(float) for k in within_keys)
+        eq_num_dr = sum(np.where(n_pair_draws[k] > 0.0, d_pair_draws_zero[k], 0.0) for k in within_keys)
+        d_eq_dr = np.where(n_active_orig > 0.0, eq_num_dr / np.where(n_active_orig > 0.0, n_active_orig, 1.0), np.nan)
+        d_eq_shift_dr = d_pooled_dr - d_eq_dr
     else:
         d_within_dr = np.full(n_bootstrap, np.nan)
         d_shift_dr = np.full(n_bootstrap, np.nan)
+        d_eq_dr = np.full(n_bootstrap, np.nan)
+        d_eq_shift_dr = np.full(n_bootstrap, np.nan)
 
     def _ci(arr: np.ndarray) -> tuple[float, float]:
         valid = arr[~np.isnan(arr)]
@@ -479,6 +487,9 @@ def bootstrap_pooled_auroc_decomposition(
         "delta_within_ci": _ci(d_within_dr) if within_keys else (float("nan"), float("nan")),
         "pooled_minus_within": point["delta_pooled"] - point["delta_within"],
         "pooled_minus_within_ci": _ci(d_shift_dr) if within_keys else (float("nan"), float("nan")),
+        "delta_equal_origin_ci": _ci(d_eq_dr) if within_keys else (float("nan"), float("nan")),
+        "pooled_minus_equal_origin": point["delta_pooled"] - point["delta_equal_origin"],
+        "pooled_minus_equal_origin_ci": _ci(d_eq_shift_dr) if within_keys else (float("nan"), float("nan")),
         "within_contribution_ci": _ci(within_contrib_dr),
         "cross_contribution_ci": _ci(cross_contrib_dr),
         "component_cis": {

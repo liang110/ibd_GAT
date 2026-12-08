@@ -4,11 +4,11 @@ Supplementary Figures S1-S3 directly from repository CSVs.
 Design guarantees:
 - Minimum text font size >= 6.5 pt across all 9 vector figures.
 - Zero panel collisions and strict panel alignment verification.
-- Single-track 80% participant-grouped source splits across all five classifiers
+- Identical 80% participant-grouped source splits across all five classifiers
   (GATv2, Elastic net, Random forest, MLP, XGBoost).
 - Figure 1: Disjoint Venn counts (452 / 126 / 18) with outside cohort totals
-  (578 and 144 named / 201 rows), single-track 80% source fitting, prominent
-  target evaluation & closed-form decompositions, and compact topology branch.
+  (578 and 144 named / 201 rows), identical 80% source fitting, prominent
+  target evaluation & closed-form decompositions, and compact auxiliary ablation branch.
 - Figure 2: Cumulative zero-mass counts (11 raw / 12 shared), 209 -> 201 -> 144
   named Franzosa species, explicit axis break on retained mass, % IBD bar labels.
 - Figure 3: Negative-control [0.35, 0.65] reference band and consistent
@@ -328,12 +328,12 @@ def build_figure1() -> None:
     # External predictions bar
     rbox(243, 222, 191, 44, fill="#FFFFFF", edge=PURPLE_MID)
     txt(338.5, 235, "External predictions (5 × 10 splits)", size=6.5, weight="bold", color=INK)
-    txt(338.5, 253, "HMP2 ↔ Franzosa · 20% val. Platt", size=6.5, color=MUTED)
+    txt(338.5, 253, "HMP2 ↔ Franzosa · Platt audit (20% val.)", size=6.5, color=MUTED)
     arr(288, 208, 288, 222)
     arr(387, 208, 387, 222)
 
     # --- Col (3): Target evaluation & closed-form decompositions (Prominent) ---
-    rbox(450, 26, 265, 250, fill=PURPLE_FILL, edge=PURPLE_MID, lw=1.15)
+    rbox(450, 26, 265, 250, fill=PURPLE_FILL, edge=PURPLE, lw=1.45)
 
     rbox(457, 36, 84, 72, fill="#FFFFFF", edge=BLUE_MID)
     txt(499, 49, "Panel (P)", size=6.6, weight="bold", color=BLUE)
@@ -369,13 +369,13 @@ def build_figure1() -> None:
 
     arr(434, 244, 450, 244, color=PURPLE, lw=1.35)
 
-    # --- Bottom tier: Compact GATv2 Graph-Input Ablations ---
+    # --- Bottom tier: Auxiliary GATv2 Graph-Input Ablations ---
     ax.plot([434, 443, 443, 50], [sy(70), sy(70), sy(292), sy(292)], color=GREEN, lw=1.05, ls="--", zorder=4)
     arr(50, 292, 50, 326, color=GREEN, lw=1.05, ls="--")
     txt(252, 284, "Branches from post-MI source training matrices across all ten splits", size=6.5, weight="bold", color=GREEN)
-    txt(64, 312, "Graph-input ablations: scalar-node GATv2 & +8D taxon-embedding GATv2", size=6.7, weight="bold", color=INK, ha="left")
+    txt(64, 312, "Auxiliary graph-input ablations: scalar-node GATv2 & +8D taxon-embedding GATv2", size=6.7, weight="bold", color=MUTED, ha="left")
 
-    rbox(5, 326, 710, 146, fill=GRAY_BG, edge=GRAY_LIGHT)
+    rbox(5, 326, 710, 146, fill=GRAY_BG, edge=GRAY_LIGHT, ls="--")
 
     rbox(14, 338, 72, 122, fill="#FFFFFF", edge=GREEN_MID)
     txt(50, 360, r"$\mathbf{Z}_{s,r}^{\mathrm{train}}$", size=9.4, weight="bold", color=GREEN)
@@ -386,8 +386,8 @@ def build_figure1() -> None:
 
     rbox(96, 338, 126, 66, fill=GREEN_FILL, edge=GREEN_MID)
     txt(159, 354, r"Spearman $E_{s,r}$", size=9.4, weight="bold", color=GREEN)
-    txt(159, 374, "Top-8 |ρ| > 0", size=6.5, color=INK)
-    txt(159, 391, "Directed graph", size=6.5, color=MUTED)
+    txt(159, 374, r"Top-8 $|r_{\mathrm{Sp}}| > 0$", size=8.4, color=INK)
+    txt(159, 391, "Binary directed graph", size=6.5, color=MUTED)
 
     rbox(96, 412, 126, 48, fill="#FFFFFF", edge=TEAL_MID)
     txt(159, 428, "Taxon Jaccard", size=6.6, weight="bold", color=TEAL)
@@ -513,9 +513,9 @@ def build_figure2() -> None:
     ax_b.add_patch(FancyBboxPatch((54, 10), 45, 80, boxstyle="round,pad=0,rounding_size=3.0", fc=GREEN_FILL, ec=GREEN_MID, lw=1.0))
     ax_b.text(76.5, 73, "126", fontsize=13.5, fontweight="bold", color=GREEN, ha="center")
     ax_b.text(76.5, 57, "shared species (U)", fontsize=6.6, fontweight="bold", color=INK, ha="center")
-    ax_b.text(76.5, 42, "Across 20 source fits:", fontsize=6.5, fontweight="bold", color=MUTED, ha="center")
-    ax_b.text(76.5, 30, "74–78 HMP2 · 97–100 Fr.", fontsize=6.5, color=MUTED, ha="center")
-    ax_b.text(76.5, 18, "60 taxa · 46 edges (20/20)", fontsize=6.5, fontweight="bold", color=TEAL, ha="center")
+    ax_b.text(76.5, 42, "Pre-closure median:", fontsize=6.5, fontweight="bold", color=MUTED, ha="center")
+    ax_b.text(76.5, 30, "93.9% HMP2 · 81.8% Fr.", fontsize=6.5, color=INK, ha="center")
+    ax_b.text(76.5, 18, "1,626 HMP2 · 220 Fr.", fontsize=6.5, fontweight="bold", color=TEAL, ha="center")
 
     ax_b.plot([47, 50.5, 50.5, 47], [74, 74, 29, 29], color=GRAY, lw=0.95)
     ax_b.annotate("", xy=(54, 50), xytext=(50.5, 50), arrowprops=dict(arrowstyle="-|>,head_width=0.22,head_length=0.30", color=GRAY, lw=0.95))
@@ -538,15 +538,11 @@ def build_figure2() -> None:
         ax_c.add_patch(Rectangle((q25, yi - 0.22), q75 - q25, 0.44, facecolor=col, alpha=0.28, edgecolor=col, lw=1.0, zorder=3))
         ax_c.vlines(med, yi - 0.24, yi + 0.24, color=INK, lw=1.5, zorder=4)
         ax_c.text(101.2, yi, f"med. {med:.1f}%", ha="left", va="center", fontsize=6.5, fontweight="bold", color=INK)
-    # Explicit vector axis-break strokes on left spine (no text-stroke collision)
-    ax_c.add_patch(Rectangle((45.5, -0.70), 2.3, 0.16, facecolor="white", edgecolor="none", zorder=5, clip_on=False))
-    ax_c.plot([45.8, 46.6], [-0.71, -0.53], color=GRAY, lw=0.85, zorder=6, clip_on=False)
-    ax_c.plot([46.8, 47.6], [-0.71, -0.53], color=GRAY, lw=0.85, zorder=6, clip_on=False)
-    ax_c.text(50.2, -0.45, "5–95th pct (min 2.4% / 27.5%)", ha="left", va="center", fontsize=6.5, color=MUTED)
+    ax_c.text(46.5, -0.45, "5–95th pct (min: 2.4% HMP2 / 27.5% Fr.)", ha="left", va="center", fontsize=6.5, color=MUTED)
     ax_c.set_yticks(yc)
     ax_c.set_yticklabels([g[0] for g in groups_c], fontsize=6.6)
     ax_c.set_xlabel("Retained microbial abundance (%)")
-    ax_c.set_xlim(44, 125)
+    ax_c.set_xlim(45, 125)
     ax_c.set_xticks([50, 60, 70, 80, 90, 100])
     ax_c.set_ylim(-0.62, 3.6)
 
@@ -929,12 +925,13 @@ def build_figure5() -> None:
     pmw_hi = f"{sum_rf['pooled_minus_within_ci_high']:+.4f}".replace("-", "−")
     ax_c.text(
         0.109,
-        0.04,
+        0.12,
         (
-            f"Within ΔA: +{sum_rf['delta_within']:.4f}\n"
+            f"Pair-wt ΔA_w: +{sum_rf['delta_within']:.4f}\n"
             f"[+{sum_rf['delta_within_ci_low']:.4f}, +{sum_rf['delta_within_ci_high']:.4f}]\n"
-            f"Pooled − within: +{sum_rf['pooled_minus_within']:.4f}\n"
-            f"[{pmw_lo}, {pmw_hi}]"
+            f"Equal-orig ΔA_eq: +{sum_rf['delta_equal_origin']:.4f}\n"
+            f"[+{sum_rf['delta_equal_origin_ci_low']:.4f}, +{sum_rf['delta_equal_origin_ci_high']:.4f}]\n"
+            f"Pool−wt: +{sum_rf['pooled_minus_within']:.4f} [{pmw_lo}, {pmw_hi}]"
         ),
         ha="right",
         va="center",
@@ -947,12 +944,12 @@ def build_figure5() -> None:
     ax_c.set_yticklabels(labels_c, fontsize=6.6)
     ax_c.set_xlabel("Weighted ΔAUROC contribution (95% CI)")
     ax_c.set_xlim(-0.015, 0.112)
-    ax_c.set_ylim(-0.68, 3.6)
+    ax_c.set_ylim(-0.72, 3.6)
     c_handles = [
         Line2D([0], [0], color=BLUE, lw=0, marker="o", ms=4.8, label=f"Within share ({sum_rf['within_share_pct']:.1f}%)"),
         Line2D([0], [0], color=TEAL, lw=0, marker="D", ms=4.6, label=f"Cross share ({sum_rf['cross_share_pct']:.1f}%)"),
     ]
-    ax_c.legend(handles=c_handles, loc="lower right", bbox_to_anchor=(1.0, 0.36), fontsize=6.5, handletextpad=0.3)
+    ax_c.legend(handles=c_handles, loc="lower right", bbox_to_anchor=(1.0, 0.44), fontsize=6.5, handletextpad=0.3)
 
     # Panel (d): Two-stage Brier trajectories with weighting/variance breakdown
     ax_d = fig.add_subplot(gs[1, 1])
@@ -990,9 +987,9 @@ def build_figure5() -> None:
             )
         sh = float(r["shift_AC_total"])
         sh_str = f"{sh:+.4f}".replace("-", "−")
-        wt_p = round(float(r["weighting_share_pct"]))
-        va_p = round(float(r["variance_share_pct"]))
-        lbl = f"{short_lbl} ({sh_str}*; {wt_p}% wt / {va_p}% var)"
+        wt_p = float(r["weighting_share_pct"])
+        va_p = float(r["variance_share_pct"])
+        lbl = f"{short_lbl} ({sh_str}*; {wt_p:.1f}% wt / {va_p:.1f}% var)"
         d_handles.append(Line2D([0], [0], color=col, lw=1.2, marker=mk, ms=4.5, mfc=col, label=lbl))
 
     ax_d.set_xticks([0, 1, 2])
@@ -1139,7 +1136,24 @@ def build_figure6() -> None:
         ax_h = fig.add_subplot(gs_bot[0, idx])
         im = ax_h.imshow(mat, vmin=0.0, vmax=1.0, cmap=cmap, aspect="equal", interpolation="nearest")
         for diag_i in range(10):
-            ax_h.add_patch(Rectangle((diag_i - 0.5, diag_i - 0.5), 1.0, 1.0, facecolor="#E2E8F0", edgecolor="white", lw=0.6, zorder=3))
+            ax_h.add_patch(
+                Rectangle(
+                    (diag_i - 0.5, diag_i - 0.5),
+                    1.0,
+                    1.0,
+                    facecolor="#DDE3EA",
+                    edgecolor="#94A3B8",
+                    lw=0.55,
+                    zorder=3,
+                )
+            )
+            # Crisp vector diagonal strokes (avoids PDF tiling-pattern bounding-box artifacts)
+            for off in (-0.18, 0.18):
+                x0 = diag_i - 0.45 + max(0.0, off)
+                y0 = diag_i + 0.45 - max(0.0, -off)
+                x1 = diag_i + 0.45 - max(0.0, -off)
+                y1 = diag_i - 0.45 + max(0.0, off)
+                ax_h.plot([x0, x1], [y0, y1], color="#8C99A8", lw=0.6, zorder=4)
         ax_h.set_title(title, loc="left", fontsize=7.9, fontweight="bold", color=INK, pad=6)
         ax_h.set_xticks(range(10))
         ax_h.set_yticks(range(10))
@@ -1163,7 +1177,7 @@ def build_figure6() -> None:
     fig.text(
         0.505,
         0.022,
-        f"Cross-cohort directed-edge Jaccard (100 HMP2 × Franzosa split pairs): {cj_m:.4f} ± {cj_sd:.4f}",
+        f"Cross-cohort directed-edge Jaccard (100 HMP2 × Franzosa split pairs): {cj_m:.4f} ± {cj_sd:.4f}  |  Hatched diagonal: excluded (r = r')",
         ha="center",
         va="center",
         fontsize=6.6,
