@@ -7,24 +7,7 @@ repository-code: "https://github.com/liang110/ibd_GAT"
 version: 0.2.0
 date-released: "2026-12-06"
 authors:
-  - family-names: Xie
-    given-names: Liang
-    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
-  - family-names: Wang
-    given-names: Tianci
-    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
-  - family-names: Wang
-    given-names: Xiaonan
-    affiliation: "Nanjing Geneseeq Technology Inc."
-  - family-names: Wang
-    given-names: Xuwen
-    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
-  - family-names: Wang
-    given-names: Shenjie
-    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
-  - family-names: Wang
-    given-names: Jiayin
-    affiliation: "School of Computer Science and Technology, Xi'an Jiaotong University"
+  - name: "Authors"
 keywords:
   - inflammatory bowel disease
   - gut microbiome
